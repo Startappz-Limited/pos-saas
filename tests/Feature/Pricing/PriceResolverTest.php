@@ -91,6 +91,43 @@ it('counts a quantity break in base units across all the lines of the variation'
         ->and($below[0]['rule_id'])->toBeNull();
 });
 
+it('counts each variation on its own for a rule that names no variation', function () {
+    $product = Product::factory()->create(['shop_id' => $this->shop->id, 'selling_price' => 100, 'has_variations' => true]);
+    $red = ProductVariation::factory()->create(['product_id' => $product->id, 'selling_price' => 100]);
+    $blue = ProductVariation::factory()->create(['product_id' => $product->id, 'selling_price' => 100]);
+    PricingRule::create([
+        'name' => '24 or more', 'type' => PricingType::BULK, 'product_id' => $product->id, 'price' => 90,
+        'min_quantity' => 24, 'is_active' => true, 'priority' => 0,
+    ]);
+
+    $prices = fn (string $reds, string $blues): array => array_column($this->resolver->quote($this->shop, null, [
+        resolverLine($product, $red, $red->baseUnit, $reds),
+        resolverLine($product, $blue, $blue->baseUnit, $blues),
+    ]), 'unit_price');
+
+    // 12 red and 12 blue are 24 of the product, but 24 of neither variation.
+    expect($prices('12', '12'))->toBe(['100.00', '100.00'])
+        // The rule covers both variations; each reaches the tier by its own quantity.
+        ->and($prices('24', '12'))->toBe(['90.00', '100.00'])
+        ->and($prices('24', '24'))->toBe(['90.00', '90.00']);
+});
+
+it('caps a rule by each variation\'s own quantity', function () {
+    $product = Product::factory()->create(['shop_id' => $this->shop->id, 'selling_price' => 100, 'has_variations' => true]);
+    $red = ProductVariation::factory()->create(['product_id' => $product->id, 'selling_price' => 100]);
+    $blue = ProductVariation::factory()->create(['product_id' => $product->id, 'selling_price' => 100]);
+    PricingRule::create([
+        'name' => 'up to 10', 'type' => PricingType::BULK, 'product_id' => $product->id, 'price' => 90,
+        'min_quantity' => 1, 'max_quantity' => 10, 'is_active' => true, 'priority' => 0,
+    ]);
+
+    // 8 of each is 16 of the product, but within the cap for each variation.
+    expect(array_column($this->resolver->quote($this->shop, null, [
+        resolverLine($product, $red, $red->baseUnit, '8'),
+        resolverLine($product, $blue, $blue->baseUnit, '8'),
+    ]), 'unit_price'))->toBe(['90.00', '90.00']);
+});
+
 it('never raises a price: a rule dearer than the unit leaves it alone', function () {
     $variation = $this->soda->defaultVariation;
     PricingRule::create([
@@ -186,4 +223,22 @@ it('lists a rule that names someone who is not a customer of this business, and 
         ->assertExitCode(1);
 
     expect(DB::table('pricing_rules')->where('customer_id', $elsewhere->id)->exists())->toBeTrue();
+});
+
+it('lists a deleted rule too, as the re-point migration checks it, and accepts a customer deleted since', function () {
+    $elsewhere = Customer::factory()->create(['business_id' => Business::factory()->create()->id]);
+    $deleted = Customer::factory()->create();
+    $deleted->delete();
+    $rule = fn (string $name, int $customerId): PricingRule => PricingRule::create([
+        'name' => $name, 'type' => PricingType::CUSTOMER_SPECIFIC, 'product_id' => $this->soda->id,
+        'customer_id' => $customerId, 'price' => 85, 'is_active' => true, 'priority' => 0,
+    ]);
+
+    $rule('names a deleted customer', $deleted->id);
+    $this->artisan('pricing-rules:check-customers')->assertExitCode(0);
+
+    $rule('a deleted rule', $elsewhere->id)->delete();
+    $this->artisan('pricing-rules:check-customers')
+        ->expectsOutputToContain('a deleted rule')
+        ->assertExitCode(1);
 });

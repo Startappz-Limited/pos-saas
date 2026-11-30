@@ -12,7 +12,8 @@ use Illuminate\Console\Command;
 /**
  * Lists the pricing rules whose customer isn't a customer of the business (stage 11b, step 2). Before the re-point
  * `pricing_rules.customer_id` named staff users, so a rule may name a person who isn't a customer. Read-only: nothing
- * is changed. The migration that re-points the column refuses while any such rule exists.
+ * is changed. The migration that re-points the column refuses while any such rule exists, and checks the same way: deleted
+ * rules count (the foreign key covers them), and a customer deleted since is still a customer.
  */
 class PricingRulesCheckCustomersCommand extends Command
 {
@@ -31,8 +32,8 @@ class PricingRulesCheckCustomersCommand extends Command
             return self::FAILURE;
         }
 
-        $rules = PricingRule::query()->whereNotNull('customer_id')->get(['id', 'uuid', 'name', 'customer_id']);
-        $customerIds = Customer::query()->pluck('id')->flip();
+        $rules = PricingRule::query()->withTrashed()->whereNotNull('customer_id')->get(['id', 'uuid', 'name', 'customer_id']);
+        $customerIds = Customer::query()->withTrashed()->pluck('id')->flip();
 
         $misnamed = $rules->reject(fn (PricingRule $rule): bool => $customerIds->has($rule->customer_id));
 

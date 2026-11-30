@@ -97,6 +97,7 @@ final class CheckSalePrices
             $lines[] = [
                 'index' => $line['index'],
                 'product_id' => $line['product_id'],
+                'unit_name' => $line['unit']?->name,
                 'quantity' => $line['quantity'],
                 'charged_unit_price' => $line['charged_unit'],
                 'charged_total' => $charged,

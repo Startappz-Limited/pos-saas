@@ -4,6 +4,8 @@ use App\Actions\Sale\RecordSale;
 use App\Actions\Sale\SaleContext;
 use App\Enums\StockMovementType;
 use App\Models\Product;
+use App\Models\Register;
+use App\Models\Sale;
 use App\Models\Shop;
 use App\Models\SyncIssue;
 use App\Models\User;
@@ -188,4 +190,48 @@ it('shows a web sale below the expected price against its line, and the quote gi
     ])->assertSessionHasErrors(['items.0.price']);
 
     expect(DB::table('sales')->count())->toBe(0);
+});
+
+it('shows a price mismatch on the till sync review: the line, the prices, the people, the till and whether the approver held the permission', function () {
+    $owner = User::factory()->create();
+    $owner->assignRole(ownerRole());
+    $register = Register::defaultFor($this->shop->id);
+    $this->cashier->update(['name' => 'Cathy Cashier']);
+    $this->manager->update(['name' => 'Mary Manager']);
+
+    $push = fn (array $item, array $extra = []): Sale => app(RecordSale::class)->execute([
+        'source_id' => $this->source,
+        'delivery_location' => 'In store',
+        'payment_method' => 'cash',
+        'items' => [['product_id' => $this->soda->id, 'quantity' => 1, ...$item]],
+        ...$extra,
+    ], new SaleContext(clientUuid: (string) Str::uuid(), shopId: $this->shop->id, registerId: $register->id, soldBy: $this->cashier->id))->sale;
+    $approval = fn (User $by): array => ['price_overridden_by' => $by->uuid, 'override_approved_at' => now()->toIso8601String()];
+
+    $unapproved = $push(['price' => 90]);
+    $denied = $push(['price' => 80, ...$approval($this->cashier)]);
+    $discounted = $push(['price' => 100], ['discount_amount' => 10]);
+    $approved = $push(['price' => 70, ...$approval($this->manager)]);
+
+    $this->actingAs($owner);
+    $this->get(route('sync-issues.index'))
+        ->assertOk()
+        ->assertSee($register->name)
+        ->assertSee($unapproved->invoice_number)
+        ->assertSee($denied->invoice_number)
+        ->assertSee($discounted->invoice_number)
+        ->assertDontSee($approved->invoice_number)
+        ->assertSee('Line 1: '.$this->soda->name.', charged KES 90.00 (expected KES 100.00) per bottle.')
+        ->assertSee('Line 1: '.$this->soda->name.', charged KES 80.00 (expected KES 100.00) per bottle.')
+        ->assertSee('Sold by Cathy Cashier.')
+        ->assertSee('Nobody was named as approving it.')
+        ->assertSee('Cathy Cashier was named as approving it, but didn\'t hold the permission to override prices.')
+        ->assertSee('Discount of KES 10.00, above the seller\'s limit of 0%.');
+
+    $this->get(route('sync-issues.index', ['show' => 'resolved']))
+        ->assertOk()
+        ->assertSee($approved->invoice_number)
+        ->assertDontSee($unapproved->invoice_number)
+        ->assertSee('Mary Manager approved it and held the permission to override prices.')
+        ->assertSee('Authorised override');
 });

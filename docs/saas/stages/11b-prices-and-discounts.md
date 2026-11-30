@@ -129,11 +129,11 @@ Every part keeps to the tenancy rules: `BelongsToBusiness` / `BelongsToShop`, bu
 ### 2. Quantity breaks in base units
 - [x] `pricing_rules.variation_id` (nullable: one variation of the rule's product; NULL: every variation of it) and
       `unit_id` (nullable: the rule applies only to lines in that unit; NULL: any unit).
-- [x] A rule's `min_quantity` / `max_quantity` are whole base units (they stay integers: no existing rule has one on
+- [ ] A rule's `min_quantity` / `max_quantity` are whole base units (they stay integers: no existing rule has one on
       UAT, and existing thresholds were already base units), compared with the sum of `base_quantity` over the sale's
       lines of that variation (of that unit only, for a unit-scoped rule).
 - [x] A rule's `price` is per base unit; `calculateFinalPrice()` works per base unit with the money helper, not floats.
-- [x] **Customer-specific rules name a customer:** `pricing_rules.customer_id` is re-pointed at `customers`
+- [ ] **Customer-specific rules name a customer:** `pricing_rules.customer_id` is re-pointed at `customers`
       (validation `exists:customers,id`, foreign key moved). `php artisan pricing-rules:check-customers
       --business=<id>` (read-only) lists any rule whose `customer_id` isn't a customer of the business; the re-point
       migration runs the same check and refuses if one exists, as a safety net only (none on UAT).
@@ -164,7 +164,7 @@ Every part keeps to the tenancy rules: `BelongsToBusiness` / `BelongsToShop`, bu
       `expected_unit_price`; the flat API answers 422 `{success: false, message}` (its shape; no code). With the
       permission the line is accepted and `price_overridden_by` recorded. A line above the expected price is accepted
       and recorded, with its `expected_unit_price`.
-- [x] **Offline** (push): the sale is recorded as charged. Each line below the expected price records a
+- [ ] **Offline** (push): the sale is recorded as charged. Each line below the expected price records a
       `price_mismatch` issue on the till sync review: the line, the expected and charged prices, the person, the till,
       and whether the person named held `sales.override-price` on the server. Without it, the issue is open, even if
       the app let them. With it, the issue is recorded already resolved ("authorised override").
@@ -226,7 +226,7 @@ Every part keeps to the tenancy rules: `BelongsToBusiness` / `BelongsToShop`, bu
 - [ ] Domain rules (`pos-domain-rules`) and CLAUDE.md: `PriceResolver`, quantity breaks in base units, the price check
       and its tolerance, discount limits, `sales.override-price`.
 - [ ] `docs/flutter/`: the `unit_prices` entity, the rules' new fields, the approval fields and the two refusal codes.
-- [x] **Note on `docs/implementation/06-pricing-management.md`**, under its title, once the stage ships (why: the
+- [ ] **Note on `docs/implementation/06-pricing-management.md`**, under its title, once the stage ships (why: the
       pre-SaaS pricing design was never built as written):
       > **Superseded (stage 11b).** Never built as written (no `product_pricing` table). Prices live on units (stage
       > 11) with per-shop prices, and pricing rules with dates and quantity breaks, all resolved by `PriceResolver`;
@@ -270,7 +270,7 @@ additions.
 
 ## Acceptance criteria
 
-- [x] `PriceResolver` prices every unit as decided; quantity breaks count base units across lines, never raise a price,
+- [ ] `PriceResolver` prices every unit as decided; quantity breaks count base units across lines, never raise a price,
       and respect a rule's unit and variation.
 - [ ] Every sale the server records is checked against `quote()`: online, a lower price needs `sales.override-price`
       and the override is recorded; offline, it is recorded and reviewed; one cent per line is tolerated.

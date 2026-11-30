@@ -19,7 +19,7 @@ final class RecordPriceIssues
 
     public function execute(Sale $sale, PriceAssessment $assessment, ?Register $register): void
     {
-        $about = ['sale' => $sale->uuid, 'invoice_number' => $sale->invoice_number, 'till' => $register?->id];
+        $about = ['sale' => $sale->uuid, 'invoice_number' => $sale->invoice_number, 'till' => $register?->id, 'seller' => $sale->createdBy?->name];
 
         foreach ($assessment->shortLines() as $line) {
             $issue = $this->issues->record(SyncIssue::PRICE_MISMATCH, "price:{$sale->uuid}:{$line['index']}", [
@@ -27,6 +27,8 @@ final class RecordPriceIssues
                 'kind' => 'line',
                 'line' => $line['index'],
                 'product_id' => $line['product_id'],
+                'unit' => $line['unit_name'],
+                'quantity' => $line['quantity'],
                 'expected_unit_price' => $line['expected_unit_price'],
                 'charged_unit_price' => $line['charged_unit_price'],
                 'expected_total' => $line['expected_total'],

@@ -1109,7 +1109,7 @@ are not all met. Stage 11b was skipped in the order, so this branch picks it up 
 
 | Part | What | Evidence |
 |---|---|---|
-| 1. `PriceResolver::quote()` | Unit price (shop price, else the unit's own, else base × factor) in bcmath, then the best applicable rule, then the lower of the two. A rule never raises a price. `UnitPrice::exact()` gives the figure and its source. `POST /pos/quote` answers for a cart; the web POS asks it after each cart change and takes its prices from the answer. `PricingService::getBestPriceForProduct()` (no caller) removed. | `PriceResolverTest` (9); matrix row for `pos.quote` |
+| 1. `PriceResolver::quote()` | Unit price (shop price, else the unit's own, else base × factor) in bcmath, then the best applicable rule, then the lower of the two. A rule never raises a price. `UnitPrice::exact()` gives the figure and its source. `POST /pos/quote` answers for a cart; the web POS asks it after each cart change and takes its prices from the answer. `PricingService::getBestPriceForProduct()` (no caller) removed. | `PriceResolverTest` (12); matrix row for `pos.quote` |
 | 2. Quantity breaks in base units | `pricing_rules.variation_id` and `unit_id` (nullable). Thresholds count base quantity across the sale's lines of the variation (or of the unit, for a unit-scoped rule). `calculateFinalPrice()` in bcmath. Customer-specific rules name `customers`: the migration re-points the column and refuses while a rule names someone who isn't a customer. `pricing-rules:check-customers` (read-only). | `PriceResolverTest`; migrations `2026_11_23_000001` |
 | 3. The server checks every price it records | `CheckSalePrices` (the assessor, read-only) and `PriceAssessment`. A line is short only when more than a cent under its expected total. Online (the flat API via `RecordSale`, and the web POS): a short line needs `sales.override-price`, else refused before anything is written. The sale's lines record `expected_unit_price`, `price_overridden_by` and `override_approved_at`. | `SalePriceCheckTest` (flat API refusal, approval, tolerance, above expected, web refusal under the line) |
 | 4. Discount limits | `roles.max_discount_percent` (nullable: no limit), set by the owner on the role screen (`UpdateRoleRequest`, audited with the role). Templates: cashier, clerk, accountant and customer 0%; manager and owner NULL. A person's limit is the highest of their roles'. A discount above it needs approval by a holder of `sales.override-price`; the sale records `discount_approved_by`. | `DiscountLimitRoleTest`; `SalePriceCheckTest` (refusal above the limit; approval recorded) |
@@ -1151,6 +1151,18 @@ Also: the role screen takes the discount limit (blank means no limit); `ApiError
   tests are about VAT, discounts and notifications; the price check itself is tested in `SalePriceCheckTest`.
 - `LowStockDefinitionTest` (stage 11c): dropped an over-strict `assertDontSee('Rice')`; the report page lists products
   elsewhere, so the check that the report shows only low rows is the rows it shows, not the page text.
+
+### Reopened and fixed after review (24 November 2026)
+
+A review of the ticked items reopened five. The code faults are fixed below; the boxes stay open until you have
+reviewed the fixes.
+
+| Stage file item | What was wrong | Fix and evidence | Still needed |
+|---|---|---|---|
+| Part 2, thresholds in base units; and the acceptance criterion on `PriceResolver` | A rule naming no variation added every variation's lines together, so 12 red and 12 blue reached "24 or more" | `PriceResolver` counts the line's own variation. `PriceResolverTest` (minimum and maximum) | None |
+| Part 2, customer-specific rules name a customer | The migration accepted another business's customer; a refusal came after the columns were added, so it couldn't run again; the command skipped deleted rules, which the migration checked | The migration checks the rule's own business, before any change; the command checks the same rows. `PricingRuleCustomerMigrationTest` (on SQLite), `PriceResolverTest` | The rehearsal on `rehearsal_testing`. A rule naming a staff user whose id is also a customer's id in the same business can't be detected |
+| Part 3, offline review | The review showed no details for `price_mismatch` | The review shows the line, unit, expected and charged prices, the seller, the approver and whether they held the permission (the till has its own column), and the same for a discount. `SalePriceCheckTest` | None |
+| Part 7, note on `06-pricing-management.md` | It left out "`compare_at_price` is dropped" | Added | It belongs to the stage's shipping, which hasn't happened |
 
 ### Open (not built)
 

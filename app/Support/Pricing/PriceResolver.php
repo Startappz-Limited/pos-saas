@@ -18,7 +18,8 @@ use Illuminate\Support\Collection;
  *
  * Quantity breaks count base units across all the sale's lines of a variation: "24 or more" is 24 bottles however they
  * were rung up, as one crate, bottles, or both on separate lines. A rule scoped to one unit counts only that unit's
- * lines; a rule scoped to one variation counts only that variation's.
+ * lines. A rule that names no variation covers every variation of its product, but each variation reaches the tier by
+ * its own quantity: 12 red and 12 blue are not "24 or more".
  *
  * Money is bcmath throughout (no float rounding); the result is a money string to the penny.
  */
@@ -99,7 +100,7 @@ final class PriceResolver
             if ($rule->unit_id !== null && (int) $rule->unit_id !== (int) $line['unit']->id) {
                 continue;
             }
-            if (! $this->quantityInRange($rule, $this->scopedBaseQuantity($rule, $lines))) {
+            if (! $this->quantityInRange($rule, $this->scopedBaseQuantity($rule, $lines, (int) $line['variation_id']))) {
                 continue;
             }
 
@@ -116,20 +117,17 @@ final class PriceResolver
     }
 
     /**
-     * The base quantity of the sale's lines that a rule's thresholds count: the same product, and the rule's variation
-     * and unit when it names them.
+     * The base quantity of the sale's lines that a rule's thresholds count for a line of $variationId: that variation's
+     * lines, of the rule's unit only when it names one.
      *
      * @param  list<array{product_id: int, variation_id: int, unit: ProductUnit, base_quantity: string}>  $lines
      */
-    private function scopedBaseQuantity(PricingRule $rule, array $lines): string
+    private function scopedBaseQuantity(PricingRule $rule, array $lines, int $variationId): string
     {
         $total = '0';
 
         foreach ($lines as $line) {
-            if ((int) $line['product_id'] !== (int) $rule->product_id) {
-                continue;
-            }
-            if ($rule->variation_id !== null && (int) $line['variation_id'] !== (int) $rule->variation_id) {
+            if ((int) $line['variation_id'] !== $variationId) {
                 continue;
             }
             if ($rule->unit_id !== null && (int) $line['unit']->id !== (int) $rule->unit_id) {
