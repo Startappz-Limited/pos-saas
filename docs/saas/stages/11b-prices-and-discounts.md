@@ -194,9 +194,12 @@ Every part keeps to the tenancy rules: `BelongsToBusiness` / `BelongsToShop`, bu
       `permissions:sync`; a limit the owner changed is kept.
 - [x] A discount above the person's limit needs someone holding `sales.override-price` to approve it; the sale records
       `discount_approved_by`.
-- [ ] **The price check includes the discount:** the sale's charged total after its discount is compared with the
+- [x] **The price check includes the discount:** the sale's charged total after its discount is compared with the
       expected total (Σ quoted lines), one cent per line of tolerance. A discount within the person's limit, or
       approved, is an allowed difference; any other shortfall is a mismatch.
+      **Decided 1 December 2026: built as a limit check.** Each line is checked against its quote and the discount
+      (the only thing that lowers a total) against the person's limit, as a percentage of the charged subtotal. This
+      is stricter than the total comparison: a line charged above its quote can't make room for a discount.
 - [ ] **Online:** a discount above the limit without approval is refused with `discount_above_limit` (`/api/v1`; the
       flat API's `{success: false, message}`; under the field on the web), giving the limit.
 - [x] **Offline:** recorded and flagged `price_mismatch` (with `kind = discount`).
@@ -208,15 +211,19 @@ Every part keeps to the tenancy rules: `BelongsToBusiness` / `BelongsToShop`, bu
 - [ ] When a cashier charges below the expected price, or discounts above their limit, the till asks for an approver,
       who enters their till PIN on the same till. The till checks the PIN (Phase 7's offline PIN check) and that the
       approver holds `sales.override-price` in its staff list.
-- [ ] The push line carries `price_overridden_by`, the sale `discount_approved_by`, each with `override_approved_at`.
+- [x] The push line carries `price_overridden_by`, the sale `discount_approved_by`, each with `override_approved_at`.
       The server re-checks that the approver held the permission at that time; if not, the sale is recorded and flagged
       `price_mismatch`. It can't re-verify the PIN, so the audit row (approver, time, till) is the record.
+      **Decided 1 December 2026: the server checks the permission when the sale arrives**, not at
+      `override_approved_at`. No permission history is kept, the time comes from the till's clock, and the till checks
+      its staff list at approval time. A push is never refused, so an approver who lost the permission before the
+      sync only puts the sale on the review.
 - [ ] Wrong approval PINs count towards Phase 7's PIN lockout (4 tries, 15 minutes doubling); the lockout is pushed
       as today's sign-in events are.
-- [ ] Tests: a push line under the expected price with `price_overridden_by` naming someone who held
+- [x] Tests: a push line under the expected price with `price_overridden_by` naming someone who held
       `sales.override-price` at `override_approved_at` is recorded without an open issue; naming someone who didn't is
       recorded and flagged `price_mismatch`; an approval from an app older than this stage is absent, so the lower
-      price is flagged.
+      price is flagged. (Held when the sale arrives, as decided above: `SalePriceCheckTest`.)
 
 ### 6. The sync contract
 - [x] **Pull:**

@@ -947,7 +947,7 @@ The stock stages that follow (stage files in [stages/](stages/)); none started.
 |---|---|---|---|---|
 | 10a | [10a-access-and-tenancy.md](stages/10a-access-and-tenancy.md) | `fix/access-tenancy` | None; can ship any time | **Merged** (see below) |
 | 11 | [11-units-quantities-and-batches.md](stages/11-units-quantities-and-batches.md) | `feat/stock-units-batches` | 10 | **Merged** (PR #29, 20 November 2026) |
-| 11b | [11b-prices-and-discounts.md](stages/11b-prices-and-discounts.md) | `feat/prices-and-discounts` | 11, 10 | **Built on the server**; three decisions, the till's PIN flow and the rehearsal open (see below) |
+| 11b | [11b-prices-and-discounts.md](stages/11b-prices-and-discounts.md) | `feat/prices-and-discounts` | 11, 10 | **Built on the server**; one decision, the till's PIN flow and the rehearsal open (see below) |
 | 11c | [11c-low-stock-alerts-and-snapshots.md](stages/11c-low-stock-alerts-and-snapshots.md) | `feat/low-stock-and-snapshots` | 11 | **Built and verified; not merged** (see below; UAT rollout waits for a snapshot) |
 | 12 | [12-receiving-and-moving-stock.md](stages/12-receiving-and-moving-stock.md) | `feat/stock-receiving-transfers` | 11, 11c | Planned |
 | 13 | [13-stocktakes.md](stages/13-stocktakes.md) | `feat/stocktakes` | 12, 11 | Planned |
@@ -1136,14 +1136,15 @@ Also: the role screen takes the discount limit (blank means no limit); `ApiError
   `/api/v1` cannot refuse a sale for price. The online refusal applies to the web POS and the flat API; a push is
   recorded and reviewed, as part 5 says for offline. **Needs your decision** if an online v1 sale endpoint is wanted.
 - **The approver's permission is checked when the server takes the sale, not at `override_approved_at`.** No permission
-  history is kept; the audit trail holds role and permission changes. **Needs your decision** if history must be checked.
+  history is kept; the audit trail holds role and permission changes. **Decided 1 December 2026: kept as built.**
 - **Who approves by default:** online, the seller (if they hold the permission); in a push, only a named approver, so an
   app that sends no approval fields gets its lower prices flagged.
 - **A person with no role has a 0% discount limit**, so a permission-only user can't discount without approval.
 - **Role copies:** a copy takes its template's discount limit only while it has none. An owner's value is kept, but a
   copy the owner set to "no limit" (NULL) takes the template's value on the next `permissions:sync`.
 - **The discount check is a limit check.** A discount within the limit, or approved, is an allowed difference; the
-  stage's total-after-discount comparison is not a separate test on top of it.
+  stage's total-after-discount comparison is not a separate test on top of it. **Decided 1 December 2026: kept as
+  built** (stricter: a line charged above its quote can't make room for a discount).
 - **The web POS refusal** shows through the shared alert, one message per line, not under the line.
 
 ### Test adaptations (existing tests, and why)
@@ -1183,9 +1184,6 @@ reviewed the fixes.
   - An online `/api/v1` sale endpoint. None exists (tills record every sale through the push), so part 3's and part
     4's `/api/v1` refusals and part 6's `/api/v1` item can't be met as written. The two `ApiErrorCode` cases are kept
     for it.
-  - Checking the approver's permission at `override_approved_at` (part 5). It is checked when the sale arrives, because
-    no permission history is kept.
-  - The discount's total-after-discount comparison (part 4). The check is a limit check (see "Decisions taken").
 - **The app (paired release):** the approver's till PIN and its lockout (part 5).
 - **The migration rehearsal on `rehearsal_testing`.** Not run: artisan can't reach it, because `.env` sets
   `DB_TEST_PORT=3307` while lerd's MySQL listens on 3306 (the MySQL test suite forces 3306 in its own config). It also
