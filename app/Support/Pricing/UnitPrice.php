@@ -4,6 +4,7 @@ namespace App\Support\Pricing;
 
 use App\Casts\Quantity;
 use App\Models\Customer;
+use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\Shop;
 use App\Models\ShopUnitPrice;
@@ -53,6 +54,19 @@ class UnitPrice
         }
 
         return ['price' => self::money(bcmul($basePrice['price'], Quantity::normalize($unit->factor), 6)), 'source' => 'base'];
+    }
+
+    /**
+     * A simple product's price at a shop for an online store (stage 11b): the base unit's price there, the shop's
+     * override first. Store listings sell one base unit, so quantity-break rules don't apply; the product's own price
+     * is the fallback when the base unit has none.
+     */
+    public static function storePrice(Shop $shop, Product $product): string
+    {
+        $base = $product->defaultVariation()->first()?->baseUnit()->first();
+        $exact = $base === null ? null : self::exact($shop, $base);
+
+        return $exact['price'] ?? self::money((string) ($product->selling_price ?? '0'));
     }
 
     public static function for(Shop $shop, ProductUnit $unit, ?Customer $customer = null): ?float

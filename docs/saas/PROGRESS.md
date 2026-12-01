@@ -947,7 +947,7 @@ The stock stages that follow (stage files in [stages/](stages/)); none started.
 |---|---|---|---|---|
 | 10a | [10a-access-and-tenancy.md](stages/10a-access-and-tenancy.md) | `fix/access-tenancy` | None; can ship any time | **Merged** (see below) |
 | 11 | [11-units-quantities-and-batches.md](stages/11-units-quantities-and-batches.md) | `feat/stock-units-batches` | 10 | **Merged** (PR #29, 20 November 2026) |
-| 11b | [11b-prices-and-discounts.md](stages/11b-prices-and-discounts.md) | `feat/prices-and-discounts` | 11, 10 | **Partly built**; open items in its section |
+| 11b | [11b-prices-and-discounts.md](stages/11b-prices-and-discounts.md) | `feat/prices-and-discounts` | 11, 10 | **Built on the server**; three decisions, the till's PIN flow and the rehearsal open (see below) |
 | 11c | [11c-low-stock-alerts-and-snapshots.md](stages/11c-low-stock-alerts-and-snapshots.md) | `feat/low-stock-and-snapshots` | 11 | **Built and verified; not merged** (see below; UAT rollout waits for a snapshot) |
 | 12 | [12-receiving-and-moving-stock.md](stages/12-receiving-and-moving-stock.md) | `feat/stock-receiving-transfers` | 11, 11c | Planned |
 | 13 | [13-stocktakes.md](stages/13-stocktakes.md) | `feat/stocktakes` | 12, 11 | Planned |
@@ -1101,9 +1101,10 @@ The stage file is the plan: [stages/11c-low-stock-alerts-and-snapshots.md](stage
 
 ## Stage 11b: Prices and discounts
 
-Branch: `feat/prices-and-discounts` (from `main` at `05fd515`, after stage 11c's PR #30). **Partly built**: the stage
-file is the plan ([stages/11b-prices-and-discounts.md](stages/11b-prices-and-discounts.md)), and its acceptance criteria
-are not all met. Stage 11b was skipped in the order, so this branch picks it up from the stage's own plan.
+Branch: `feat/prices-and-discounts` (from `main` at `05fd515`, after stage 11c's PR #30). **Built on the server** (1
+December 2026): the stage file is the plan ([stages/11b-prices-and-discounts.md](stages/11b-prices-and-discounts.md)).
+What remains needs a decision from you, the app, or the rehearsal: see "Open" below. Stage 11b was skipped in the order,
+so this branch picks it up from the stage's own plan.
 
 ### What is built
 
@@ -1124,9 +1125,10 @@ Also: the role screen takes the discount limit (blank means no limit); `ApiError
 
 | Check | Result |
 |---|---|
-| SQLite full suite | 2,764 passed, 0 failed, 62 skipped, 4 todo (exit 0) |
-| MySQL 8 full suite (`pos_saas_testing`) | 2,776 passed, 0 failed, 50 skipped, 4 todo (exit 0) |
-| `vendor/bin/pint` on the changed files | pass |
+| SQLite full suite | 2,799 passed, 0 failed, 62 skipped, 4 todo (exit 0; 1 December 2026) |
+| MySQL 8 full suite (`pos_saas_testing`) | 2,811 passed, 0 failed, 50 skipped, 4 todo (exit 0; 1 December 2026) |
+| `vendor/bin/pint --test --diff=origin/main` | pass |
+| `mobile:contract-diff` | not run: the Flutter app isn't on this machine; `routes/api.php` is unchanged |
 
 ### Decisions taken where the stage and the code disagreed
 
@@ -1164,13 +1166,30 @@ reviewed the fixes.
 | Part 3, offline review | The review showed no details for `price_mismatch` | The review shows the line, unit, expected and charged prices, the seller, the approver and whether they held the permission (the till has its own column), and the same for a discount. `SalePriceCheckTest` | None |
 | Part 7, note on `06-pricing-management.md` | It left out "`compare_at_price` is dropped" | Added | It belongs to the stage's shipping, which hasn't happened |
 
+### Built on 1 December 2026 (the open items of 24 November)
+
+| Stage file item | What | Evidence |
+|---|---|---|
+| Part 1, shop prices per unit on screen | The product's units page has a shop picker (the viewer's shops) and, per unit, the shop's selling and wholesale price (`products.units.shop-price`). Clearing both keeps the row with no prices, so the till's pull sees the change: shop prices have no sync deletion, and `UnitPrice` falls through a row with no price. | `ShopUnitPricesTest`; `ResourceMatrixTest` (B's unit is a 404, B's shop refused) |
+| Part 1, the resolver in the flat API, the store sync and the preview | Flat API `GET /api/products` and `/api/products/{product}`: a simple product's `selling_price` is its single-unit quote at the request's shop (`SingleUnitPrices`, one quote per page). WooCommerce and Shopify: the base unit's shop price (`UnitPrice::storePrice()`; a listing sells one unit, so no rules). The rule's page: `RulePreview`, the quote for each unit the rule covers at its threshold, beside the unit's own price. | `ShopUnitPricesTest`, `PricingRuleFormTest` |
+| Part 2, the pricing-rule form | The create, edit and show pages were empty placeholders from the first commit: they are built (Bootstrap), with the variation and unit choices following the product. A rule's variation and unit must belong to its product (and the unit to the variation): `exists:` alone accepted any of the business's. | `PricingRuleFormTest` |
+| Found while building part 1 | **A repriced product kept selling at its old price.** The product form writes `products.selling_price` only, and the base unit's price was copied once, at creation; the quote reads the base unit. A simple product's price change now moves its default variation, and a variation's price change its base unit. Products repriced on UAT since stage 11 still differ: `php artisan catalogue:sync-base-prices --business=<id>` (dry run; `--apply`) copies a simple product's price to its variation and base unit, and a variation's to its base unit. Run it in the rollout, before the till quotes from base units. | `ShopUnitPricesTest`, `SyncBasePricesCommandTest` |
+| Part 7 | CLAUDE.md, `pos-domain-rules` (its pricing section still named the removed `getBestPriceForProduct()`), `docs/flutter` (README "Prices (stage 11b)", products). | docs |
+| Tests the stage lists that were missing | Strip and box of a medicine; the crate's own and shop price against a rule; a crate line checked after a break across lines; a dated rule judged at the push's time; a web sale accepted with the override; the pull's `unit_prices` and rule fields. | `PriceResolverTest`, `SalePriceCheckTest`, `SyncPullTest` |
+
 ### Open (not built)
 
-- Shop prices per unit on the product page (part 1, "Shop prices per unit on screen").
-- The resolver in the flat API's product responses, the store sync (base unit) and the pricing-rule preview (part 1).
-- The pricing-rule form does not show the variation and unit choices yet (the validation accepts them).
-- CLAUDE.md and `pos-domain-rules` (part 7); `docs/flutter` for the `unit_prices` entity and the rules' new fields.
-- The approver's till PIN and its lockout: the till side (the server records the approval and re-checks the permission).
-- The migration rehearsal on `rehearsal_testing` (needs a UAT snapshot from you, `php artisan db:snapshot`).
+- **Decisions (yours):**
+  - An online `/api/v1` sale endpoint. None exists (tills record every sale through the push), so part 3's and part
+    4's `/api/v1` refusals and part 6's `/api/v1` item can't be met as written. The two `ApiErrorCode` cases are kept
+    for it.
+  - Checking the approver's permission at `override_approved_at` (part 5). It is checked when the sale arrives, because
+    no permission history is kept.
+  - The discount's total-after-discount comparison (part 4). The check is a limit check (see "Decisions taken").
+- **The app (paired release):** the approver's till PIN and its lockout (part 5).
+- **The migration rehearsal on `rehearsal_testing`.** Not run: artisan can't reach it, because `.env` sets
+  `DB_TEST_PORT=3307` while lerd's MySQL listens on 3306 (the MySQL test suite forces 3306 in its own config). It also
+  needs a fresh UAT snapshot (`php artisan db:snapshot`).
+- **The five items reopened on 24 November** (above): fixed, their boxes open until you review them.
 - Pre-existing, not changed here: `LiveLikeDatasetTest` (MySQL) occasionally sees a one-day difference in a user's
   date of birth between two builds; stage 1a recorded an intermittent `users` difference in the same test.

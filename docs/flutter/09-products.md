@@ -373,5 +373,9 @@ Returns categories for the product filter/selector.
 - `GET /api/products/{product}` and the list carry `units` (see [README](./README.md#quantities-and-units-stage-11)).
   A deleted unit is left off.
 - `search` also matches a unit's own barcode exactly: a crate's code finds its product, a fragment doesn't.
+- **Stage 11b:** a simple product's `selling_price` in `GET /api/products` and `GET /api/products/{product}` is its
+  single-unit price at the request's shop (`shop_id`, else the user's own shop), the figure the till charges for one
+  unit: the shop's price for the base unit when it has one, or a rule a single unit reaches when that is lower. With no
+  shop price or rule it is the product's own price, as before. See [README](./README.md#prices-stage-11b).
 - The `status` list is unchanged until stage 11, step 6's enum case is removed; `out_of_stock` then goes, and the
   tile counts products with no stock in the viewer's shops instead.

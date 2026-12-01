@@ -242,3 +242,44 @@ it('lists a deleted rule too, as the re-point migration checks it, and accepts a
         ->expectsOutputToContain('a deleted rule')
         ->assertExitCode(1);
 });
+
+it('prices a strip and a box of the same medicine by their own price, else 10 and 100 times the tablet', function () {
+    $medicine = Product::factory()->create(['shop_id' => $this->shop->id, 'unit' => 'tablet', 'selling_price' => 5, 'stock_quantity' => 0, 'has_variations' => false]);
+    $variation = $medicine->defaultVariation;
+    $strip = $variation->units()->create(['business_id' => $medicine->business_id, 'name' => 'strip', 'factor' => 10, 'precision' => 0, 'selling_price' => null, 'is_base' => false]);
+    $box = $variation->units()->create(['business_id' => $medicine->business_id, 'name' => 'box', 'factor' => 100, 'precision' => 0, 'selling_price' => null, 'is_base' => false]);
+
+    $quote = fn () => $this->resolver->quote($this->shop, null, [
+        resolverLine($medicine, $variation, $strip->fresh(), '1'),
+        resolverLine($medicine, $variation, $box->fresh(), '1'),
+    ]);
+
+    // No price of their own: 10 x and 100 x the tablet.
+    expect($quote()[0])->toMatchArray(['unit_price' => '50.00', 'source' => 'base'])
+        ->and($quote()[1])->toMatchArray(['unit_price' => '500.00', 'source' => 'base']);
+
+    // Their own prices, a little under the multiples.
+    $strip->update(['selling_price' => 45]);
+    $box->update(['selling_price' => 420]);
+    expect($quote()[0])->toMatchArray(['unit_price' => '45.00', 'source' => 'unit'])
+        ->and($quote()[1])->toMatchArray(['unit_price' => '420.00', 'source' => 'unit']);
+});
+
+it('compares a rule with the crate\'s own price, the shop\'s price for the crate being its own price here', function () {
+    $variation = $this->soda->defaultVariation;
+    $line = fn () => [resolverLine($this->soda, $variation, $this->crate->fresh(), '1')];
+
+    // 100 a bottle x 24 = 2,400: above the crate's own 2,280, which stands.
+    $dear = PricingRule::create(['name' => '100 each', 'type' => PricingType::BULK, 'product_id' => $this->soda->id, 'price' => 100, 'min_quantity' => 24, 'is_active' => true, 'priority' => 0]);
+    expect($this->resolver->quote($this->shop, null, $line())[0])->toMatchArray(['unit_price' => '2280.00', 'source' => 'unit']);
+
+    // A rule giving about 2,200 for 24 lowers the crate to it. A rule's price is per base unit, to the cent, so 2,200 / 24
+    // is 91.67 a bottle and the crate 2,200.08: the stage's "2,200" can't be named exactly.
+    $dear->update(['is_active' => false]);
+    PricingRule::create(['name' => '2200 a crate', 'type' => PricingType::BULK, 'product_id' => $this->soda->id, 'price' => '91.67', 'min_quantity' => 24, 'is_active' => true, 'priority' => 0]);
+    expect($this->resolver->quote($this->shop, null, $line())[0])->toMatchArray(['unit_price' => '2200.08', 'source' => 'rule']);
+
+    // The shop's price for the crate (2,150) is the crate's price in the comparison, and it is lower still.
+    ShopUnitPrice::create(['shop_id' => $this->shop->id, 'unit_id' => $this->crate->id, 'selling_price' => 2150]);
+    expect($this->resolver->quote($this->shop, null, $line())[0])->toMatchArray(['unit_price' => '2150.00', 'source' => 'shop']);
+});

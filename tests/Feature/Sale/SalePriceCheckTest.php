@@ -2,7 +2,9 @@
 
 use App\Actions\Sale\RecordSale;
 use App\Actions\Sale\SaleContext;
+use App\Enums\PricingType;
 use App\Enums\StockMovementType;
+use App\Models\PricingRule;
 use App\Models\Product;
 use App\Models\Register;
 use App\Models\Sale;
@@ -10,6 +12,7 @@ use App\Models\Shop;
 use App\Models\SyncIssue;
 use App\Models\User;
 use App\Services\Stock\StockLedger;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -234,4 +237,72 @@ it('shows a price mismatch on the till sync review: the line, the prices, the pe
         ->assertDontSee($unapproved->invoice_number)
         ->assertSee('Mary Manager approved it and held the permission to override prices.')
         ->assertSee('Authorised override');
+});
+
+it('checks a crate line against the crate\'s own price, after a quantity break across the sale\'s lines', function () {
+    $crate = $this->soda->defaultVariation->units()->create([
+        'business_id' => $this->soda->business_id, 'name' => 'crate', 'factor' => 24, 'precision' => 0, 'selling_price' => 2280, 'is_base' => false,
+    ]);
+    // 90 a bottle from 24 bottles: a crate and 3 loose bottles are 27, so both lines take the break.
+    PricingRule::create(['name' => '24 or more', 'type' => PricingType::BULK, 'product_id' => $this->soda->id, 'price' => 90, 'min_quantity' => 24, 'is_active' => true, 'priority' => 0]);
+    app(StockLedger::class)->receive($this->shop->id, $this->soda->defaultVariation, 100, 20, StockMovementType::INTAKE);
+    Sanctum::actingAs($this->cashier, ['*']);
+
+    $lines = fn (float $cratePrice, float $bottlePrice): array => priceCheckPayload([
+        'items' => [
+            ['product_id' => $this->soda->id, 'unit_id' => $crate->uuid, 'quantity' => 1, 'price' => $cratePrice],
+            ['product_id' => $this->soda->id, 'quantity' => 3, 'price' => $bottlePrice],
+        ],
+    ]);
+
+    // The crate at 2,160 (90 x 24) and the bottles at 90: what the server expects.
+    $this->postJson('/api/sales', $lines(2160, 90))->assertCreated();
+    $items = DB::table('sale_items')->orderBy('id')->get();
+    expect((float) $items[0]->expected_unit_price)->toBe(2160.0)
+        ->and((float) $items[1]->expected_unit_price)->toBe(90.0);
+
+    // Below the break on the crate line: refused for a cashier.
+    $this->postJson('/api/sales', $lines(2100, 90))->assertStatus(422);
+});
+
+it('judges a dated rule at the push\'s own time, not when it arrives', function () {
+    // A weekend offer that ended yesterday: the till sold at it while it ran.
+    PricingRule::create(['name' => 'Weekend', 'type' => PricingType::PROMOTIONAL, 'product_id' => $this->soda->id, 'price' => 80,
+        'start_date' => now()->subDays(3), 'end_date' => now()->subDay(), 'is_active' => true, 'priority' => 0]);
+
+    $push = fn (CarbonInterface $at) => app(RecordSale::class)->execute([
+        'source_id' => $this->source,
+        'delivery_location' => 'In store',
+        'payment_method' => 'cash',
+        'items' => [['product_id' => $this->soda->id, 'quantity' => 1, 'price' => 80]],
+    ], new SaleContext(recordedAt: $at, clientUuid: (string) Str::uuid(), shopId: $this->shop->id, soldBy: $this->cashier->id));
+
+    $during = $push(now()->subDays(2));
+    expect((float) $during->sale->items()->first()->expected_unit_price)->toBe(80.0)
+        ->and(SyncIssue::query()->where('type', SyncIssue::PRICE_MISMATCH)->where('key', 'like', 'price:'.$during->sale->uuid.':%')->exists())->toBeFalse();
+
+    // The same price rung up today, after the offer: below the expected 100, so it is reviewed.
+    $after = $push(now());
+    expect((float) $after->sale->items()->first()->expected_unit_price)->toBe(100.0)
+        ->and(SyncIssue::query()->where('type', SyncIssue::PRICE_MISMATCH)->where('key', 'like', 'price:'.$after->sale->uuid.':%')->exists())->toBeTrue();
+});
+
+it('accepts a web sale below the expected price from someone who may override, and records them', function () {
+    $this->actingAs($this->manager);
+
+    $this->post(route('sales.store'), [
+        'shop_id' => $this->shop->id,
+        'source_id' => $this->source,
+        'delivery_location' => 'In store',
+        'payment_method' => 'cash',
+        'walk_in_customer_name' => 'Walk In',
+        'walk_in_customer_phone' => '0700000000',
+        'items' => [['product_id' => $this->soda->id, 'quantity' => 1, 'price' => 90]],
+    ])->assertSessionHasNoErrors();
+
+    $line = DB::table('sale_items')->first();
+    expect($line)->not->toBeNull()
+        ->and((float) $line->unit_price)->toBe(90.0)
+        ->and((float) $line->expected_unit_price)->toBe(100.0)
+        ->and($line->price_overridden_by)->toBe($this->manager->id);
 });

@@ -216,6 +216,22 @@ it('refuses to take a manual stock snapshot of business B\'s shop for business A
         ->assertNotFound();
 });
 
+it('refuses business B\'s unit, and B\'s shop, to a shop price set by business A\'s owner (stage 11b, step 1)', function () {
+    $a = $this->fixture->a;
+    $b = $this->fixture->b;
+    $bUnit = app(TenantContext::class)->run($b->business, fn () => $b->product->defaultVariation->baseUnit);
+    $aUnit = app(TenantContext::class)->run($a->business, fn () => $a->product->defaultVariation->baseUnit);
+    app(TenantContext::class)->forget();
+    $this->actingAs($a->owner);
+
+    // B's product and unit: not found.
+    $this->put(route('products.units.shop-price', [$b->product, $bUnit]), ['shop_id' => $a->shops[0]->id, 'selling_price' => 1])->assertNotFound();
+    // A's own unit, priced at B's shop: refused.
+    $this->put(route('products.units.shop-price', [$a->product, $aUnit]), ['shop_id' => $b->shops[0]->id, 'selling_price' => 1])->assertSessionHasErrors('shop_id');
+
+    expect(DB::table('shop_unit_prices')->whereIn('unit_id', [$aUnit->id, $bUnit->id])->count())->toBe(0);
+});
+
 it('refuses to open business B, or make it the default, for business A\'s owner (stage 3)', function (string $route) {
     $owner = $this->fixture->a->owner;
 

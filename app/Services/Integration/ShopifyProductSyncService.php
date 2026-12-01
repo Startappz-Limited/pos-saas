@@ -8,6 +8,7 @@ use App\Models\ProductEcommerceSync;
 use App\Models\Shop;
 use App\Observers\ProductObserver;
 use App\Services\Stock\StockLedger;
+use App\Support\Pricing\UnitPrice;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Crypt;
@@ -369,7 +370,7 @@ class ShopifyProductSyncService
                     'variants' => [
                         [
                             'sku' => $product->sku,
-                            'price' => (string) $product->selling_price,
+                            'price' => UnitPrice::storePrice($shop, $product),
                             // Only ever an explicitly supplied "was" price. This used
                             // to fall back to the purchase cost, which published what
                             // the shop paid as a public strike-through price.

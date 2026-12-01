@@ -12,6 +12,25 @@
             <a class="btn btn-outline-secondary" href="{{ route('products.edit', $product) }}">{{ __('Back to the product') }}</a>
         </div>
 
+        @if ($shop !== null)
+            <form method="GET" action="{{ route('products.units.index', $product) }}" class="row g-2 align-items-end mb-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="units-shop">{{ __('Shop prices are for') }}</label>
+                    <select class="form-select" id="units-shop" name="shop">
+                        @foreach ($shops as $option)
+                            <option value="{{ $option->id }}" @selected($option->id === $shop->id)>{{ $option->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-outline-primary">{{ __('Show') }}</button>
+                </div>
+                <div class="col">
+                    <p class="text-muted mb-0 small">{{ __('A shop price replaces the unit\'s own price at that shop. Leave both blank to use the unit\'s own price again.') }}</p>
+                </div>
+            </form>
+        @endif
+
         @if (session('success'))
             <div class="alert alert-success">{{ session('success') }}</div>
         @endif
@@ -41,6 +60,13 @@
                         @csrf
                         @method('PUT')
                     </form>
+                    @if ($shop !== null)
+                        <form id="shop-price-form-{{ $unit->id }}" method="POST" action="{{ route('products.units.shop-price', [$product, $unit]) }}" class="d-none">
+                            @csrf
+                            @method('PUT')
+                            <input type="hidden" name="shop_id" value="{{ $shop->id }}">
+                        </form>
+                    @endif
                 @endforeach
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
@@ -51,6 +77,9 @@
                                 <th class="text-end">{{ __('Decimals') }}</th>
                                 <th>{{ __('Barcode') }}</th>
                                 <th class="text-end">{{ __('Price') }}</th>
+                                @if ($shop !== null)
+                                    <th>{{ __('Price at :shop', ['shop' => $shop->name]) }}</th>
+                                @endif
                                 <th>{{ __('Sell / buy') }}</th>
                                 <th></th>
                             </tr>
@@ -69,6 +98,16 @@
                                         <td class="text-end" style="width: 8rem">
                                             <input form="unit-form-{{ $unit->id }}" class="form-control form-control-sm text-end" name="selling_price" value="{{ $unit->selling_price }}" type="number" step="0.01" min="0">
                                         </td>
+                                        @if ($shop !== null)
+                                            @php($shopPrice = $shopPrices->get($unit->id))
+                                            <td class="text-nowrap">
+                                                <div class="d-flex gap-1">
+                                                    <input form="shop-price-form-{{ $unit->id }}" class="form-control form-control-sm text-end" style="width: 7rem" name="selling_price" type="number" step="0.01" min="0" value="{{ $shopPrice?->selling_price }}" placeholder="{{ __('Sell') }}" aria-label="{{ __('Selling price at :shop', ['shop' => $shop->name]) }}">
+                                                    <input form="shop-price-form-{{ $unit->id }}" class="form-control form-control-sm text-end" style="width: 7rem" name="wholesale_price" type="number" step="0.01" min="0" value="{{ $shopPrice?->wholesale_price }}" placeholder="{{ __('Wholesale') }}" aria-label="{{ __('Wholesale price at :shop', ['shop' => $shop->name]) }}">
+                                                    <button type="submit" form="shop-price-form-{{ $unit->id }}" class="btn btn-sm btn-outline-primary">{{ __('Save') }}</button>
+                                                </div>
+                                            </td>
+                                        @endif
                                         <td>
                                             <div class="form-check form-check-inline"><input form="unit-form-{{ $unit->id }}" class="form-check-input" type="checkbox" name="can_sell" value="1" @checked($unit->can_sell)><label class="form-check-label">{{ __('Sell') }}</label></div>
                                             <div class="form-check form-check-inline"><input form="unit-form-{{ $unit->id }}" class="form-check-input" type="checkbox" name="can_buy" value="1" @checked($unit->can_buy)><label class="form-check-label">{{ __('Buy') }}</label></div>

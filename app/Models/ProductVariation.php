@@ -93,6 +93,18 @@ class ProductVariation extends Model
             $product?->syncShopVariationRows();
             $variation->createBaseUnit($product);
         });
+
+        // The base unit carries the variation's prices (stage 11): a price edited here moves it too, so the quote
+        // (stage 11b) never sells at a figure the product no longer shows.
+        static::updated(function (self $variation): void {
+            $changed = array_intersect(['selling_price', 'wholesale_price'], array_keys($variation->getChanges()));
+            if ($changed === []) {
+                return;
+            }
+
+            // Only what changed, so a base unit price set on its own for the other field is left alone.
+            $variation->baseUnit()->first()?->update(collect($changed)->mapWithKeys(fn (string $key): array => [$key => $variation->getAttribute($key)])->all());
+        });
     }
 
     /**

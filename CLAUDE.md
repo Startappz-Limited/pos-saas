@@ -295,6 +295,8 @@ php artisan audit:backfill-business            # dry run; --apply fills business
 # Stock snapshots (stage 11c): scheduled every 15 minutes and daily. A business's ledger start is recorded once, first:
 php artisan stock:ledger-start --business=1         # dry run; --apply records the first batch's time (days before are 'late')
 php artisan stock:snapshot                          # the nightly run, also by hand (takes every day since a shop's last run)
+# Prices (stage 11b): base units carry their product's price; fix products repriced before 11b (dry run, then --apply):
+php artisan catalogue:sync-base-prices --business=1
 # Commands on tenant data act for one business (stage 1c): --business=<id or uuid>, required when
 # there are several. Files from before stage 1c move into the business's folder:
 php artisan files:move-to-business --business=1   # dry run; --apply, then --apply --delete-originals
@@ -381,6 +383,16 @@ per-policy super-admin bypasses. Treat `.claude/` as authoritative for Claude Co
   inclusive and exclusive pricing do not add up the same way. **Profit is net of VAT**:
   `total_profit = total_amount - tax_amount - total_cost`. Read
   [docs/vat.md](docs/vat.md) before touching tax, sale totals or invoice numbering.
+- **Prices (stage 11b)** come from `App\Support\Pricing\PriceResolver::quote()`, never from `selling_price` directly:
+  the unit's price (the shop's `shop_unit_prices` row, else the unit's own, else base x factor; wholesale for a
+  wholesale customer), then the best quantity-break rule (its price **per base unit** x factor; thresholds in whole
+  base units summed across the sale's lines of the variation, or of the rule's unit), the **lower** of the two — a rule
+  never raises a price. The server checks every recorded sale against it (`CheckSalePrices`), one cent per line of
+  tolerance: online a lower price needs `sales.override-price` and is otherwise refused; a till's push is recorded and
+  reviewed as `price_mismatch`. Discounts above the person's role limit (`roles.max_discount_percent`, NULL = none)
+  need a `sales.override-price` approver. A base unit carries its variation's prices (model hooks keep them in step).
+  Details in [pos-domain-rules](.claude/skills/pos-domain-rules/SKILL.md#pricing-resolution-stage-11b) and
+  [stage 11b](docs/saas/stages/11b-prices-and-discounts.md).
 - **Invoice numbers** come from `InvoiceNumberService`, never `Str::random()`: a till numbers in its
   register's series (`INV-{shop}-{register}-{year}-{n}`); everything the server numbers (web POS, flat
   API, online orders, abandoned carts) takes the shop's **web series** `nextWeb()`

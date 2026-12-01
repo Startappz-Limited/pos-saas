@@ -96,14 +96,16 @@ encoding helpers.
 
 ## Work
 
-> **Status (23 November 2026): partly built, not complete.** Built on `feat/prices-and-discounts`: the price resolver
-> and quantity breaks in base units (parts 1 and 2), the server's price check on every recorded sale (part 3), the
-> discount limits and their approval (part 4), the push's approval fields and review issues (part 5), and the pull's
-> `unit_prices` entity and rule fields (part 6). Open, listed in the PROGRESS section for this stage: shop prices per unit
-> on the product page; the resolver in the flat API's product responses, the store sync and the rule preview; the
-> pricing-rule form's variation and unit choices; the CLAUDE.md, `pos-domain-rules` and `docs/flutter` unit-price notes;
-> the approver's PIN flow (till side); and the migration rehearsal on `rehearsal_testing` (it needs a UAT snapshot).
-> Checklist items are ticked where they are fully met, and the rest stay open; the acceptance criteria are ticked where met.
+> **Status (1 December 2026): built on the server, except what needs a decision or the app.** Built on
+> `feat/prices-and-discounts`: parts 1 to 4 and 6, the server's side of part 5, and part 7's notes. Since 23 November:
+> shop prices per unit on the units page; the resolver in the flat API's product responses, the store sync and the
+> rule's preview; the pricing-rule form (it was an empty placeholder) with its variation and unit choices; the base unit
+> now follows its product's and variation's price (it didn't, so the quote kept selling at the old price after a
+> reprice); CLAUDE.md, `pos-domain-rules` and `docs/flutter`. Still open, in PROGRESS: an online `/api/v1` sale
+> endpoint (none exists, so its two refusal codes can't be answered), checking the approver's permission at
+> `override_approved_at` rather than on arrival, and the discount's total-after-discount comparison (decisions); the
+> approver's till PIN and its lockout (the app); the migration rehearsal on `rehearsal_testing`; and the five items
+> reopened on 24 November, fixed and awaiting your review. Checklist items are ticked where they are fully met.
 
 Every part keeps to the tenancy rules: `BelongsToBusiness` / `BelongsToShop`, business-aware `exists:`, a
 `ResourceMatrixTest` row for every new route.
@@ -116,12 +118,20 @@ Every part keeps to the tenancy rules: `BelongsToBusiness` / `BelongsToShop`, bu
      price (`wholesale_price` for a wholesale customer when set), else the base unit's price × factor;
   2. **the best rule** that applies at `$at` (step 2), as `rule price per base unit × factor`;
   3. **the lower of the two.** A rule never raises a price.
-- [ ] Used by the web POS (it asks for a quote when the cart changes, `POST /pos/quote`, tenant-scoped, with its
+- [x] Used by the web POS (it asks for a quote when the cart changes, `POST /pos/quote`, tenant-scoped, with its
       `ResourceMatrixTest` row), the flat API's product responses (single-unit prices), the sync pull, the store sync
       (base unit) and the pricing-rule preview. `PricingService::getBestPriceForProduct()` (no caller) is removed.
-- [ ] **Shop prices per unit on screen:** the shop's product page edits `shop_unit_prices` for every unit (stage 11
+      *Built 1 December 2026: the flat API's `GET /api/products` and `/api/products/{product}` send a simple product's
+      single-unit quote at the request's shop as `selling_price` (`SingleUnitPrices`); WooCommerce and Shopify take the
+      base unit's shop price (`UnitPrice::storePrice()`, no rules: a listing sells one unit); the rule's page previews
+      the quote for each unit it covers (`RulePreview`). `ShopUnitPricesTest`, `PricingRuleFormTest`.*
+- [x] **Shop prices per unit on screen:** the shop's product page edits `shop_unit_prices` for every unit (stage 11
       edits the base unit's only).
-- [ ] Tests:
+      *Built 1 December 2026 on the product's units page (stage 11 built no shop price screen at all): a shop picker
+      (the viewer's shops) and, per unit, the shop's selling and wholesale price (`PUT
+      products/{product}/units/{unit}/shop-price`). Clearing both keeps the row with no prices, so the till's pull
+      carries the change (shop prices have no sync deletion). `ShopUnitPricesTest`; a `ResourceMatrixTest` case.*
+- [x] Tests:
   - the shop's price for the crate wins over the crate's own price, which wins over 24 × the bottle;
   - a strip and a box of the same medicine are priced by their own price, else 10 × and 100 × the tablet;
   - `POST /pos/quote` answers for the shop's units only; another business's unit is a 404.
@@ -137,7 +147,7 @@ Every part keeps to the tenancy rules: `BelongsToBusiness` / `BelongsToShop`, bu
       (validation `exists:customers,id`, foreign key moved). `php artisan pricing-rules:check-customers
       --business=<id>` (read-only) lists any rule whose `customer_id` isn't a customer of the business; the re-point
       migration runs the same check and refuses if one exists, as a safety net only (none on UAT).
-- [ ] Tests:
+- [x] Tests:
   - 1 crate, 24 bottles, and 1 crate + 3 bottles on separate lines reach the same "24 or more" tier;
   - a crate's own price of 2,280 beats a rule giving 2,400 (100 a bottle × 24); a rule giving 2,200 for 24 lowers the
     crate to 2,200; a shop price for the crate is the crate's own price in this comparison;
@@ -168,7 +178,7 @@ Every part keeps to the tenancy rules: `BelongsToBusiness` / `BelongsToShop`, bu
       `price_mismatch` issue on the till sync review: the line, the expected and charged prices, the person, the till,
       and whether the person named held `sales.override-price` on the server. Without it, the issue is open, even if
       the app let them. With it, the issue is recorded already resolved ("authorised override").
-- [ ] The web POS takes its prices from `POST /pos/quote`, so its normal path never trips the check.
+- [x] The web POS takes its prices from `POST /pos/quote`, so its normal path never trips the check.
 - [ ] Tests: a web POS line under the rule price is refused without `sales.override-price` and accepted with it, and
       `price_overridden_by` is recorded; an offline push under the expected price is recorded as charged and on the
       review as `price_mismatch` (open without the permission, resolved with it); a price above the expected one is
@@ -209,7 +219,7 @@ Every part keeps to the tenancy rules: `BelongsToBusiness` / `BelongsToShop`, bu
       price is flagged.
 
 ### 6. The sync contract
-- [ ] **Pull:**
+- [x] **Pull:**
   - a new entity `unit_prices`: the till's shop's `shop_unit_prices` (`unit_uuid`, `selling_price`,
     `wholesale_price`, `updated_at`); an old cursor's first pull sends them all;
   - `pricing_rules` gain `variation_uuid` and `unit_uuid` (null when the rule has none) and a customer's uuid from
@@ -219,13 +229,14 @@ Every part keeps to the tenancy rules: `BelongsToBusiness` / `BelongsToShop`, bu
       `discount_approved_by` and `override_approved_at`.
 - [ ] **`/api/v1`:** sale creation answers `price_below_expected` and `discount_above_limit` (422) with the expected
       prices or the limit.
-- [ ] Tests: a pull carries unit prices and the rules' new fields; the encoding follows stage 11's convention (prices
+- [x] Tests: a pull carries unit prices and the rules' new fields; the encoding follows stage 11's convention (prices
       are money strings as today); the flat API and v1 contract tests pass.
 
 ### 7. Housekeeping
-- [ ] Domain rules (`pos-domain-rules`) and CLAUDE.md: `PriceResolver`, quantity breaks in base units, the price check
+- [x] Domain rules (`pos-domain-rules`) and CLAUDE.md: `PriceResolver`, quantity breaks in base units, the price check
       and its tolerance, discount limits, `sales.override-price`.
-- [ ] `docs/flutter/`: the `unit_prices` entity, the rules' new fields, the approval fields and the two refusal codes.
+- [x] `docs/flutter/`: the `unit_prices` entity, the rules' new fields, the approval fields and the two refusal codes.
+      *The two codes are described as reserved: `/api/v1` has no sale endpoint to answer them (see PROGRESS).*
 - [ ] **Note on `docs/implementation/06-pricing-management.md`**, under its title, once the stage ships (why: the
       pre-SaaS pricing design was never built as written):
       > **Superseded (stage 11b).** Never built as written (no `product_pricing` table). Prices live on units (stage
@@ -298,6 +309,9 @@ additions.
 
 1. Take a snapshot of UAT (`db:snapshot`); restore it into `rehearsal_testing`.
 2. `pricing-rules:check-customers --business=<id>` for every business (read-only; none expected).
+   Then `catalogue:sync-base-prices --business=<id>` (a dry run; `--apply` once the list is right). *Added 1 December
+   2026: the product form never moved a base unit's price, so a product repriced since stage 11 would be quoted at its
+   old price (see PROGRESS).*
 3. Deploy and run the migrations on the rehearsal (additive; the re-point's check passes).
 4. `permissions:sync` (adds `sales.override-price` to the owner and manager copies and the templates' discount limits
    to their copies; check a manager copy has the permission and a cashier copy a 0% limit).

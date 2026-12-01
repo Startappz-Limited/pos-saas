@@ -229,6 +229,7 @@ Route::middleware(['auth', 'business'])->group(function () {
     Route::post('products/{product}/units', [ProductUnitController::class, 'store'])->name('products.units.store');
     Route::put('products/{product}/units/{unit:uuid}', [ProductUnitController::class, 'update'])->withoutScopedBindings()->name('products.units.update');
     Route::delete('products/{product}/units/{unit:uuid}', [ProductUnitController::class, 'destroy'])->withoutScopedBindings()->name('products.units.destroy');
+    Route::put('products/{product}/units/{unit:uuid}/shop-price', [ProductUnitController::class, 'shopPrice'])->withoutScopedBindings()->name('products.units.shop-price');
 
     // A product barcode waiting for a unit: assign it to one of the product's units, or drop it (stage 11, step 7).
     Route::post('products/{product}/barcodes/{waitingBarcode:uuid}/assign', [ProductBarcodeController::class, 'assign'])->withoutScopedBindings()->name('products.barcodes.assign');
