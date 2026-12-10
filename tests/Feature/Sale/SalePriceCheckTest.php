@@ -306,3 +306,18 @@ it('accepts a web sale below the expected price from someone who may override, a
         ->and((float) $line->expected_unit_price)->toBe(100.0)
         ->and($line->price_overridden_by)->toBe($this->manager->id);
 });
+
+it('answers the quote for a product with no base unit with no price, not an error', function () {
+    $bare = Product::factory()->create(['shop_id' => $this->shop->id, 'selling_price' => 50, 'stock_quantity' => 0, 'has_variations' => false]);
+    $bare->defaultVariation->units()->delete();
+
+    $this->actingAs($this->cashier);
+
+    $lines = $this->postJson(route('pos.quote'), ['items' => [
+        ['product_id' => $bare->id, 'quantity' => 1],
+        ['product_id' => $this->soda->id, 'quantity' => 1],
+    ]])->assertOk()->json('lines');
+
+    expect($lines[0])->toBe(['unit_price' => null, 'source' => null])
+        ->and((float) $lines[1]['unit_price'])->toBe(100.0);
+});

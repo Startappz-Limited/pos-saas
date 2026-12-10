@@ -28,19 +28,30 @@ final class PriceResolver
     /**
      * The expected price of each line, in the order given.
      *
-     * @param  list<array{product_id: int, variation_id: int, unit: ProductUnit, base_quantity: string}>  $lines
+     * A line with no unit (a variation that has no base unit, because the catalogue was never copied into units) has no
+     * price to quote: it comes back unpriced, like a unit with no price, and the till keeps the price it has. It takes
+     * no part in other lines' quantity breaks, since it counts no base units.
+     *
+     * @param  list<array{product_id: int, variation_id: int, unit: ?ProductUnit, base_quantity: string}>  $lines
      * @return list<array{unit_price: ?string, source: ?string, base_price: ?string, rule_id: ?int}> unit_price is null when
-     *                                                                                               the unit has no price at all (nothing to check against)
+     *                                                                                               the unit has no price at all, or there is no unit (nothing to check against)
      */
     public function quote(Shop $shop, ?Customer $customer, array $lines, ?CarbonInterface $at = null): array
     {
         $at ??= now();
-        $rules = $this->candidateRules($lines, $customer, $at);
+        $withUnits = array_values(array_filter($lines, fn (array $line): bool => $line['unit'] !== null));
+        $rules = $this->candidateRules($withUnits, $customer, $at);
 
         $quotes = [];
-        foreach ($lines as $index => $line) {
+        foreach ($lines as $line) {
+            if ($line['unit'] === null) {
+                $quotes[] = ['unit_price' => null, 'source' => null, 'base_price' => null, 'rule_id' => null];
+
+                continue;
+            }
+
             $base = UnitPrice::exact($shop, $line['unit'], $customer);
-            $best = $this->bestRule($lines, $rules, $line);
+            $best = $this->bestRule($withUnits, $rules, $line);
 
             $basePrice = $base['price'] ?? null;
             $rulePrice = $best === null ? null : $best['price'];

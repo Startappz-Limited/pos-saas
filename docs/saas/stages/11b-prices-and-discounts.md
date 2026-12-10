@@ -206,6 +206,8 @@ Every part keeps to the tenancy rules: `BelongsToBusiness` / `BelongsToShop`, bu
 - [ ] Tests: a discount within the cashier's limit is accepted; above it, refused online (`discount_above_limit`) and
       flagged offline; an approved discount is recorded with `discount_approved_by`; a discount taking the total below
       the expected one without being allowed is a mismatch; the owner changes a role's limit and it is audited.
+      (Built: `SalePriceCheckTest`; the audit, with who changed it and the old and new limit, `DiscountLimitRoleTest`.
+      Open only for the `/api/v1` refusal, which waits on the decision about an online v1 sale endpoint.)
 
 ### 5. Offline approval by the approver's till PIN
 - [ ] When a cashier charges below the expected price, or discounts above their limit, the till asks for an approver,
