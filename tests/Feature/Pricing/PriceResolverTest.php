@@ -283,3 +283,19 @@ it('compares a rule with the crate\'s own price, the shop\'s price for the crate
     ShopUnitPrice::create(['shop_id' => $this->shop->id, 'unit_id' => $this->crate->id, 'selling_price' => 2150]);
     expect($this->resolver->quote($this->shop, null, $line())[0])->toMatchArray(['unit_price' => '2150.00', 'source' => 'shop']);
 });
+
+it('quotes a line with no unit as unpriced instead of failing, and leaves other lines alone', function () {
+    // A variation never copied into units (the catalogue copy hasn't run): no base unit to price.
+    $bare = Product::factory()->create(['shop_id' => $this->shop->id, 'selling_price' => 50, 'stock_quantity' => 0, 'has_variations' => false]);
+    $bare->defaultVariation->units()->delete();
+    $bareVariation = $bare->defaultVariation()->first();
+    expect($bareVariation->baseUnit)->toBeNull();
+
+    $quotes = $this->resolver->quote($this->shop, null, [
+        ['product_id' => $bare->id, 'variation_id' => $bareVariation->id, 'unit' => null, 'base_quantity' => '2.000'],
+        resolverLine($this->soda, $this->soda->defaultVariation, $this->bottle->fresh(), '1'),
+    ]);
+
+    expect($quotes[0])->toBe(['unit_price' => null, 'source' => null, 'base_price' => null, 'rule_id' => null])
+        ->and($quotes[1])->toMatchArray(['unit_price' => '100.00', 'source' => 'unit']);
+});
