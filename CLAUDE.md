@@ -259,6 +259,9 @@ silently mixing patterns (see the skill's `CONFLICT:` protocol).
 - Tests must **not** wipe/truncate the real DB. Use an isolated test DB / transactions; never
   `RefreshDatabase` against shared data. See [.ai/general/safe-testing-guide.md](.ai/general/safe-testing-guide.md).
 - Do not delete tests without approval.
+- **Browser/UI runs follow the same rule as tests:** only against a `_testing` database (restored from a
+  snapshot), never the `.env` (UAT) database. The destructive-DB hook cannot see what a browser does, so
+  clicking "Complete sale" against UAT would write real rows.
 
 ## Commands Claude should know
 
@@ -327,6 +330,21 @@ vendor/bin/pest --configuration=phpunit.mysql.local.xml --compact      # full su
 `SafetyHookTest` skips inside lerd's PHP container (no `jq`); when the hook or its cases change, run the cases
 through `.claude/hooks/block-destructive-db.sh` on the host.
 
+### Pull requests
+
+There is no CI, so the PR description is the only record of what was verified. Every PR needs:
+
+1. **`/pr-checklist` passed.** Its Step 4 runs the "Before pushing" block above; that block is the single
+   source of truth for the gate, so don't copy its commands elsewhere. Filtered test runs are fine while
+   iterating but are not enough to open a PR.
+2. **A body with** Why, What changed, UI flow (GIF + screenshots, for any user-visible change), How I
+   tested, and Deploy notes. The [pr-with-ui-evidence](.claude/skills/pr-with-ui-evidence/SKILL.md) skill
+   produces it: it exercises the flow in a browser, fixes failures, and records the run.
+3. **UI runs only against a `_testing` database** restored from a snapshot, never UAT (see Testing
+   conventions).
+
+Commit and push only when asked; asking for a PR counts as that ask. Never push to `main`.
+
 Prefer Laravel Boost MCP tools (`search-docs`, `database-query`, `database-schema`, `list-artisan-commands`,
 `get-absolute-url`, `browser-logs`) over manual equivalents. The app is served by Laravel Herd at a
 `*.test` host — use `get-absolute-url` for URLs.
@@ -344,10 +362,10 @@ Prefer Laravel Boost MCP tools (`search-docs`, `database-query`, `database-schem
 
 ## Skills & agents (load the focused one for your task)
 
-[.claude/skills/](.claude/skills/) holds 17 skills derived from `.ai/general` plus the codebase itself:
+[.claude/skills/](.claude/skills/) holds 18 skills derived from `.ai/general` plus the codebase itself:
 `laravel-standards` (index), `-security`, `-database`, `-api`, `-routing`, `-authorization`, `-audit`,
 `-architecture`, `-performance`, `-testing`, `-documentation`, `-integrations`, `bootstrap-ui`,
-`ui-design-standards`, `pr-checklist`, `pos-domain-rules`, `flutter-api-contract`. Prefer the specific
+`ui-design-standards`, `pr-checklist`, `pr-with-ui-evidence`, `pos-domain-rules`, `flutter-api-contract`. Prefer the specific
 skill over reasoning from generic Laravel habit — each one records where this codebase diverges from the
 written standards.
 
@@ -532,8 +550,6 @@ Reported from evidence in the repo — not invented:
 - **Security baseline items still pending** (per `.ai/general/SECURITY_ENFORCEMENT.md`): no security-headers
   middleware, `Password::defaults()` not applied, HTTPS not forced in production, honeypot missing from most
   forms.
-- **`.env.example` is missing some keys the code reads** — the remaining `config/services.php` ones; see
-  the list above.
 - **Performance basics unused**: no `Cache::` usage in `app/` beyond one SMS service, and no
   `chunk()`/`chunkById()`/`lazy()`/`cursor()` anywhere — exports and reports materialise everything.
   Several report queries use `whereDate()` on indexed columns, defeating the `['shop_id','created_at']`
