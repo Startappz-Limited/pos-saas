@@ -29,6 +29,7 @@ use App\Models\User;
 use App\Rules\UniqueForTenant;
 use App\Services\InvoiceNumberService;
 use App\Services\Stock\StockLedger;
+use App\Support\DayFilter;
 use App\Support\Sales\VoidButton;
 use App\Support\Stock\SaleLineUnit;
 use App\Support\Sync\SyncIssues;
@@ -677,12 +678,12 @@ class SaleController extends Controller
         $salesQuery = Sale::with(['customer', 'shop'])
             ->visibleTo($user)
             ->where('status', 'completed')
-            ->whereDate('completed_at', $today)
+            ->tap(fn ($query) => DayFilter::within($query, 'completed_at', $today))
             ->latest('completed_at');
 
         $statisticsQuery = DB::table('sales')->whereNull('sales.deleted_at')
             ->where('status', 'completed')
-            ->whereDate('completed_at', $today)
+            ->tap(fn ($query) => DayFilter::within($query, 'completed_at', $today))
             ->selectRaw('COALESCE(SUM(total_amount), 0) as total_sales')
             ->selectRaw('COALESCE(SUM(total_cost), 0) as total_cost')
             ->selectRaw('COALESCE(SUM(total_profit), 0) as total_profit')

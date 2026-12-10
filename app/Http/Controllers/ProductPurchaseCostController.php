@@ -7,6 +7,7 @@ use App\Http\Requests\UpdateProductPurchaseCostRequest;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\PurchaseCostService;
+use App\Support\PageSize;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,7 +39,7 @@ class ProductPurchaseCostController extends Controller
             search: $request->get('search'),
             categoryId: $request->integer('category_id') ?: null,
             shopId: $shopId,
-            perPage: $request->integer('per_page') ?: 25,
+            perPage: PageSize::from($request, 25),
         );
 
         $suggestions = $this->purchaseCostService->suggestedCosts(

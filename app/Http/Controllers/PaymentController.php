@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\SalePayment;
 use App\Models\Shop;
+use App\Support\PageSize;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -26,7 +27,7 @@ class PaymentController extends Controller
 
         $this->applyFilters($query, $request);
 
-        $payments = $query->latest('paid_at')->paginate($request->integer('per_page') ?: 15)->withQueryString();
+        $payments = $query->latest('paid_at')->paginate(PageSize::from($request, 15))->withQueryString();
 
         return view('payments.index', [
             'payments' => $payments,

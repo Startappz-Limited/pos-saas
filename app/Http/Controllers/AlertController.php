@@ -8,6 +8,7 @@ use App\Enums\AlertType;
 use App\Http\Requests\StoreAlertRequest;
 use App\Models\Alert;
 use App\Models\Shop;
+use App\Support\PageSize;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -28,7 +29,7 @@ class AlertController extends Controller
         $this->applyFilters($query, $request);
 
         return view('alerts.index', $this->listPayload(
-            $query->latest()->paginate($request->integer('per_page') ?: 15)->withQueryString(),
+            $query->latest()->paginate(PageSize::from($request, 15))->withQueryString(),
             $request
         ));
     }
@@ -48,7 +49,7 @@ class AlertController extends Controller
         $this->applyFilters($query, $request);
 
         return view('alerts.index', $this->listPayload(
-            $query->latest()->paginate($request->integer('per_page') ?: 15)->withQueryString(),
+            $query->latest()->paginate(PageSize::from($request, 15))->withQueryString(),
             $request
         ));
     }

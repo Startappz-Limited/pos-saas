@@ -8,6 +8,7 @@ use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\Shop;
 use App\Services\ReturnService;
+use App\Support\PageSize;
 use App\Support\Stock\ReturnQuantities;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class ReturnController extends Controller
         $this->authorize('viewAny', SaleReturn::class);
 
         $returns = $this->returnService->getAllReturns(
-            perPage: $request->input('per_page', 15),
+            perPage: PageSize::from($request, 15),
             search: $request->input('search'),
             status: $request->input('status'),
             reason: $request->input('reason'),

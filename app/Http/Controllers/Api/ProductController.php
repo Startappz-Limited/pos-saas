@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Rules\UniqueForTenant;
 use App\Services\ProductService;
+use App\Support\PageSize;
 use App\Support\Products\CostFields;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +22,7 @@ class ProductController extends Controller
         $this->authorize('viewAny', Product::class);
 
         $products = $this->productService->getAllProducts(
-            perPage: $request->input('per_page', 15),
+            perPage: PageSize::from($request, 15),
             search: $request->input('search'),
             status: $request->input('status'),
             categoryId: $request->input('category_id'),
@@ -176,7 +177,7 @@ class ProductController extends Controller
     public function lowStock(Request $request): JsonResponse
     {
         $products = $this->productService->getLowStockProducts(
-            perPage: $request->input('per_page', 15),
+            perPage: PageSize::from($request, 15),
             shopId: $request->integer('shop_id') ?: null,
         );
 

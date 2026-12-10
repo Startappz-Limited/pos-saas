@@ -375,7 +375,7 @@ class ExpenseController extends Controller
 
         $byMonth = Expense::query()
             ->when($shopId, fn ($q) => $q->where('shop_id', $shopId))
-            ->whereYear('expense_date', now()->year)
+            ->whereBetween('expense_date', [now()->startOfYear()->toDateString(), now()->endOfYear()->toDateString()])
             ->select(
                 DB::raw('MONTH(expense_date) as month'),
                 DB::raw('SUM(amount) as total')
@@ -427,8 +427,7 @@ class ExpenseController extends Controller
             'pending' => (clone $query)->where('status', ExpenseStatus::PENDING)->count(),
             'approved' => (clone $query)->where('status', ExpenseStatus::APPROVED)->count(),
             'paid' => (clone $query)->where('status', ExpenseStatus::PAID)->count(),
-            'this_month_total' => (clone $query)->whereMonth('expense_date', now()->month)
-                ->whereYear('expense_date', now()->year)
+            'this_month_total' => (clone $query)->whereBetween('expense_date', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])
                 ->sum('amount'),
         ];
     }

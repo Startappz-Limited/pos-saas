@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CashRegister;
 use App\Models\Shop;
+use App\Support\DayFilter;
 use App\Support\Tenancy\ViewerShop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class CashRegisterController extends Controller
             ->latest('register_date');
 
         if ($request->filled('date')) {
-            $query->whereDate('register_date', $request->date);
+            DayFilter::on($query, 'register_date', $request->date);
         }
 
         if ($request->filled('status')) {

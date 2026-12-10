@@ -8,6 +8,7 @@ use App\Http\Requests\UpdatePricingRuleRequest;
 use App\Models\PricingRule;
 use App\Models\Product;
 use App\Services\PricingService;
+use App\Support\PageSize;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,7 +25,7 @@ class PricingRuleController extends Controller
         $this->authorize('viewAny', PricingRule::class);
 
         $pricingRules = $this->pricingService->getAllPricingRules(
-            perPage: $request->get('per_page', 15),
+            perPage: PageSize::from($request, 15),
             search: $request->get('search'),
             type: $request->get('type') ? PricingType::from($request->get('type')) : null,
             productId: $request->get('product_id'),

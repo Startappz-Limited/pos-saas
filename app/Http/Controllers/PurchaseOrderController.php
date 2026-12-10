@@ -10,6 +10,7 @@ use App\Models\PurchaseOrder;
 use App\Models\Shop;
 use App\Models\Supplier;
 use App\Services\PurchaseOrderService;
+use App\Support\PageSize;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -28,7 +29,7 @@ class PurchaseOrderController extends Controller
         $this->authorize('viewAny', PurchaseOrder::class);
 
         $purchaseOrders = $this->purchaseOrderService->getAllPurchaseOrders(
-            perPage: $request->input('per_page', 15),
+            perPage: PageSize::from($request, 15),
             search: $request->input('search'),
             status: $request->input('status'),
             supplierId: $request->input('supplier_id'),

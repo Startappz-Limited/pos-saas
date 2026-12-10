@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\ProductService;
+use App\Support\PageSize;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -18,7 +19,7 @@ class InventoryController extends Controller
         return response()->json([
             'success' => true,
             'data' => $products->getLowStockProducts(
-                perPage: $request->input('per_page', 15),
+                perPage: PageSize::from($request, 15),
                 shopId: $request->integer('shop_id') ?: null,
             ),
         ]);

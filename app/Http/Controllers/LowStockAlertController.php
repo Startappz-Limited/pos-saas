@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\LowStockAlert;
 use App\Models\Shop;
 use App\Services\AlertService;
+use App\Support\PageSize;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,7 +31,7 @@ class LowStockAlertController extends Controller
             $query->where('status', $request->input('status'));
         }
 
-        $alerts = $query->latest()->paginate($request->input('per_page', 15));
+        $alerts = $query->latest()->paginate(PageSize::from($request, 15));
 
         return $this->renderFilteredList($alerts);
     }
@@ -91,7 +92,7 @@ class LowStockAlertController extends Controller
         $this->authorize('viewAny', LowStockAlert::class);
 
         return $this->renderFilteredList(
-            $this->alertService->getPendingAlerts($request->integer('per_page') ?: 15)
+            $this->alertService->getPendingAlerts(PageSize::from($request, 15))
         );
     }
 
@@ -100,7 +101,7 @@ class LowStockAlertController extends Controller
         $this->authorize('viewAny', LowStockAlert::class);
 
         return $this->renderFilteredList(
-            $this->alertService->getActiveAlerts($request->integer('per_page') ?: 15)
+            $this->alertService->getActiveAlerts(PageSize::from($request, 15))
         );
     }
 

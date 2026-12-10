@@ -10,6 +10,7 @@ use App\Jobs\SendCreditStatementViaBaileysJob;
 use App\Models\CreditAccount;
 use App\Models\Customer;
 use App\Models\Shop;
+use App\Support\PageSize;
 use App\Support\Tenancy\ViewerShop;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,7 +42,7 @@ class CustomerController extends Controller
             $query->where('customer_type', $request->customer_type);
         }
 
-        $customers = $query->latest()->paginate($request->input('per_page', 20));
+        $customers = $query->latest()->paginate(PageSize::from($request, 20));
 
         return response()->json([
             'success' => true,
