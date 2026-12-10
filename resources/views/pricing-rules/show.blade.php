@@ -26,10 +26,6 @@
             @endcan
         </div>
 
-        @if (session('success'))
-            <div class="alert alert-success">{{ session('success') }}</div>
-        @endif
-
         <div class="row">
             <div class="col-xl-5">
                 <div class="card mb-4">
