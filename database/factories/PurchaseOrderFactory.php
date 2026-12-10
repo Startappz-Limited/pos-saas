@@ -3,13 +3,14 @@
 namespace Database\Factories;
 
 use App\Enums\PurchaseOrderStatus;
+use App\Models\PurchaseOrder;
 use App\Models\Shop;
 use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\PurchaseOrder>
+ * @extends Factory<PurchaseOrder>
  */
 class PurchaseOrderFactory extends Factory
 {
@@ -27,8 +28,8 @@ class PurchaseOrderFactory extends Factory
         $discountAmount = fake()->randomFloat(2, 0, 1000);
         $totalAmount = $subtotal + $taxAmount + $shippingCost - $discountAmount;
 
-        $orderDate = fake()->dateTimeBetween('-6 months', 'now');
-        $expectedDeliveryDate = fake()->dateTimeBetween($orderDate, '+30 days');
+        $orderDate = fake()->dateTimeBetween(now()->subMonths(6), now());
+        $expectedDeliveryDate = fake()->dateTimeBetween($orderDate, now()->addDays(30));
 
         return [
             'supplier_id' => Supplier::factory(),
@@ -43,7 +44,7 @@ class PurchaseOrderFactory extends Factory
             'total_amount' => $totalAmount,
             'currency' => 'USD',
             'payment_terms' => fake()->randomElement(['Net 30', 'Net 60', 'Net 90', 'Due on Receipt']),
-            'payment_due_date' => fake()->dateTimeBetween($orderDate, '+90 days'),
+            'payment_due_date' => fake()->dateTimeBetween($orderDate, now()->addDays(90)),
             'payment_status' => 'unpaid',
             'notes' => fake()->optional()->sentence(),
             'created_by' => User::factory(),
