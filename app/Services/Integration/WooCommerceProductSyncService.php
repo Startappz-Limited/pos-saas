@@ -8,6 +8,7 @@ use App\Models\ProductEcommerceSync;
 use App\Models\Shop;
 use App\Observers\ProductObserver;
 use App\Services\Stock\StockLedger;
+use App\Support\Pricing\UnitPrice;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Crypt;
@@ -363,7 +364,7 @@ class WooCommerceProductSyncService
                 'name' => $options['platform_name'] ?? $product->name,
                 'type' => 'simple',
                 'sku' => $product->sku,
-                'regular_price' => (string) $product->selling_price,
+                'regular_price' => UnitPrice::storePrice($shop, $product),
                 'description' => $product->description ?? '',
                 'manage_stock' => $product->track_stock,
                 'stock_quantity' => app(StockLedger::class)->sellable($shop->id, $product->defaultVariation()->firstOrFail()->id),

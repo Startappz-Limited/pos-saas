@@ -229,6 +229,7 @@ Route::middleware(['auth', 'business'])->group(function () {
     Route::post('products/{product}/units', [ProductUnitController::class, 'store'])->name('products.units.store');
     Route::put('products/{product}/units/{unit:uuid}', [ProductUnitController::class, 'update'])->withoutScopedBindings()->name('products.units.update');
     Route::delete('products/{product}/units/{unit:uuid}', [ProductUnitController::class, 'destroy'])->withoutScopedBindings()->name('products.units.destroy');
+    Route::put('products/{product}/units/{unit:uuid}/shop-price', [ProductUnitController::class, 'shopPrice'])->withoutScopedBindings()->name('products.units.shop-price');
 
     // A product barcode waiting for a unit: assign it to one of the product's units, or drop it (stage 11, step 7).
     Route::post('products/{product}/barcodes/{waitingBarcode:uuid}/assign', [ProductBarcodeController::class, 'assign'])->withoutScopedBindings()->name('products.barcodes.assign');
@@ -329,6 +330,8 @@ Route::middleware(['auth', 'business'])->group(function () {
     Route::get('sales/create', [SaleController::class, 'create'])->name('sales.create');
     Route::get('pos', [SaleController::class, 'pos'])->name('pos.index');
     Route::post('sales', [SaleController::class, 'store'])->name('sales.store')->middleware('throttle:20,1');
+    // The expected prices of a cart, before the sale is taken (stage 11b, step 1): the till takes its prices from here.
+    Route::post('pos/quote', [SaleController::class, 'quote'])->name('pos.quote')->middleware('throttle:60,1');
     Route::post('sales/sale-sources', [SaleController::class, 'storeSaleSource'])->name('sales.storeSaleSource');
 
     // E-Commerce Orders Routes

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Rules\UniqueForTenant;
 use App\Services\ProductService;
+use App\Support\Pricing\SingleUnitPrices;
 use App\Support\Products\CostFields;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,11 @@ class ProductController extends Controller
             categoryId: $request->input('category_id'),
             shopId: $request->input('shop_id'),
         );
+
+        // A simple product's selling price is its single-unit price at the shop (stage 11b), as the till charges it.
+        if ($shop = SingleUnitPrices::shopFor($request)) {
+            app(SingleUnitPrices::class)->apply($shop, $products->getCollection()->load('defaultVariation.baseUnit'));
+        }
 
         return response()->json([
             'success' => true,
@@ -84,7 +90,11 @@ class ProductController extends Controller
     {
         $this->authorize('view', $product);
 
-        $product->load(['category', 'supplier', 'variations', 'units', 'shops']);
+        $product->load(['category', 'supplier', 'variations', 'units', 'shops', 'defaultVariation.baseUnit']);
+
+        if ($shop = SingleUnitPrices::shopFor($request)) {
+            app(SingleUnitPrices::class)->apply($shop, [$product]);
+        }
 
         return response()->json([
             'success' => true,

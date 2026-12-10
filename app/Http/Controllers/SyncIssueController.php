@@ -6,6 +6,7 @@ use App\Actions\Customer\MergeCustomers;
 use App\Exceptions\BusinessRuleException;
 use App\Models\Customer;
 use App\Models\DeliveryCompany;
+use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleSource;
 use App\Models\SyncIssue;
@@ -45,6 +46,9 @@ class SyncIssueController extends Controller
         $customers = Customer::query()->withTrashed()->withCount('sales')->whereIn('uuid', $customerUuids)->get()->keyBy(fn (Customer $customer) => (string) $customer->uuid);
         $sales = Sale::query()->whereIn('uuid', $issues->getCollection()->pluck('details.sale')->merge($issues->getCollection()->pluck('details.existing_sale'))->filter())
             ->get(['id', 'uuid', 'invoice_number'])->keyBy(fn (Sale $sale) => (string) $sale->uuid);
+        // Price mismatches name a product (stage 11b); a deleted one is still named.
+        $products = Product::query()->withTrashed()->whereIn('id', $issues->getCollection()->where('type', SyncIssue::PRICE_MISMATCH)->pluck('details.product_id')->filter()->unique())
+            ->pluck('name', 'id');
 
         // Held till items (stage 10, step 5c): what each can be resolved by, and the lists a correction picks from.
         $heldItems = app(HeldItems::class);
@@ -62,6 +66,7 @@ class SyncIssueController extends Controller
             'issues' => $issues,
             'customers' => $customers,
             'sales' => $sales,
+            'products' => $products,
             'showResolved' => $showResolved,
             'openCount' => SyncIssue::query()->open()->count(),
         ]);

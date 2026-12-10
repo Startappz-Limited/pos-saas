@@ -947,7 +947,7 @@ The stock stages that follow (stage files in [stages/](stages/)); none started.
 |---|---|---|---|---|
 | 10a | [10a-access-and-tenancy.md](stages/10a-access-and-tenancy.md) | `fix/access-tenancy` | None; can ship any time | **Merged** (see below) |
 | 11 | [11-units-quantities-and-batches.md](stages/11-units-quantities-and-batches.md) | `feat/stock-units-batches` | 10 | **Merged** (PR #29, 20 November 2026) |
-| 11b | [11b-prices-and-discounts.md](stages/11b-prices-and-discounts.md) | `feat/prices-and-discounts` | 11, 10 | Planned |
+| 11b | [11b-prices-and-discounts.md](stages/11b-prices-and-discounts.md) | `feat/prices-and-discounts` | 11, 10 | **Built on the server**; one decision, the till's PIN flow and the rehearsal open (see below) |
 | 11c | [11c-low-stock-alerts-and-snapshots.md](stages/11c-low-stock-alerts-and-snapshots.md) | `feat/low-stock-and-snapshots` | 11 | **Built and verified; not merged** (see below; UAT rollout waits for a snapshot) |
 | 12 | [12-receiving-and-moving-stock.md](stages/12-receiving-and-moving-stock.md) | `feat/stock-receiving-transfers` | 11, 11c | Planned |
 | 13 | [13-stocktakes.md](stages/13-stocktakes.md) | `feat/stocktakes` | 12, 11 | Planned |
@@ -1098,3 +1098,96 @@ The stage file is the plan: [stages/11c-low-stock-alerts-and-snapshots.md](stage
 2. `php artisan stock:ledger-start --business=<id>` for each business: dry run, then `--apply`.
 3. `php artisan stock:snapshot` once by hand; check `schedule:list` shows it every 15 minutes.
 4. Compare the report, the products filter, the dashboard and the two API endpoints for one shop: the same list.
+
+## Stage 11b: Prices and discounts
+
+Branch: `feat/prices-and-discounts` (from `main` at `05fd515`, after stage 11c's PR #30). **Built on the server** (1
+December 2026): the stage file is the plan ([stages/11b-prices-and-discounts.md](stages/11b-prices-and-discounts.md)).
+What remains needs a decision from you, the app, or the rehearsal: see "Open" below. Stage 11b was skipped in the order,
+so this branch picks it up from the stage's own plan.
+
+### What is built
+
+| Part | What | Evidence |
+|---|---|---|
+| 1. `PriceResolver::quote()` | Unit price (shop price, else the unit's own, else base × factor) in bcmath, then the best applicable rule, then the lower of the two. A rule never raises a price. `UnitPrice::exact()` gives the figure and its source. `POST /pos/quote` answers for a cart; the web POS asks it after each cart change and takes its prices from the answer. `PricingService::getBestPriceForProduct()` (no caller) removed. | `PriceResolverTest` (12); matrix row for `pos.quote` |
+| 2. Quantity breaks in base units | `pricing_rules.variation_id` and `unit_id` (nullable). Thresholds count base quantity across the sale's lines of the variation (or of the unit, for a unit-scoped rule). `calculateFinalPrice()` in bcmath. Customer-specific rules name `customers`: the migration re-points the column and refuses while a rule names someone who isn't a customer. `pricing-rules:check-customers` (read-only). | `PriceResolverTest`; migrations `2026_11_23_000001` |
+| 3. The server checks every price it records | `CheckSalePrices` (the assessor, read-only) and `PriceAssessment`. A line is short only when more than a cent under its expected total. Online (the flat API via `RecordSale`, and the web POS): a short line needs `sales.override-price`, else refused before anything is written. The sale's lines record `expected_unit_price`, `price_overridden_by` and `override_approved_at`. | `SalePriceCheckTest` (flat API refusal, approval, tolerance, above expected, web refusal under the line) |
+| 4. Discount limits | `roles.max_discount_percent` (nullable: no limit), set by the owner on the role screen (`UpdateRoleRequest`, audited with the role). Templates: cashier, clerk, accountant and customer 0%; manager and owner NULL. A person's limit is the highest of their roles'. A discount above it needs approval by a holder of `sales.override-price`; the sale records `discount_approved_by`. | `DiscountLimitRoleTest`; `SalePriceCheckTest` (refusal above the limit; approval recorded) |
+| 5. Offline approval | A push's lines and sale carry the approver's uuid and time. A push is never refused for price: a short line or a discount above the limit is recorded and put on the sync review as `price_mismatch`, open unless the named approver held `sales.override-price` on the server (then resolved as an authorised override). An approval an app didn't send is flagged. | `SalePriceCheckTest` (push review, open and resolved) |
+| 6. Sync contract | The pull gains the entity `unit_prices` (the till's shop's `shop_unit_prices`), and `pricing_rules` gain `variation_uuid`, `unit_uuid` and the customer's uuid from `customers`. Push and API fields as in part 5. The flat API and v1 contract tests pass. | full suites (contract tests included) |
+| 7. Housekeeping (part) | `docs/flutter/03-sales.md`: the approval fields, the price check and the refusal shape. `docs/implementation/06-pricing-management.md`: the superseded note. | docs |
+
+Also: the role screen takes the discount limit (blank means no limit); `ApiErrorCode::PriceBelowExpected` and
+`DiscountAboveLimit` added (online only, the flat API answers without a code); `SyncIssue::PRICE_MISMATCH` added.
+
+### Verification (the tree at this commit)
+
+| Check | Result |
+|---|---|
+| SQLite full suite | 2,799 passed, 0 failed, 62 skipped, 4 todo (exit 0; 1 December 2026) |
+| MySQL 8 full suite (`pos_saas_testing`) | 2,811 passed, 0 failed, 50 skipped, 4 todo (exit 0; 1 December 2026) |
+| `vendor/bin/pint --test --diff=origin/main` | pass |
+| `mobile:contract-diff` | not run: the Flutter app isn't on this machine; `routes/api.php` is unchanged |
+
+### Decisions taken where the stage and the code disagreed
+
+- **`/api/v1` has no sale-creation endpoint.** Every till's sale arrives through the sync push, online or offline, so
+  `/api/v1` cannot refuse a sale for price. The online refusal applies to the web POS and the flat API; a push is
+  recorded and reviewed, as part 5 says for offline. **Needs your decision** if an online v1 sale endpoint is wanted.
+- **The approver's permission is checked when the server takes the sale, not at `override_approved_at`.** No permission
+  history is kept; the audit trail holds role and permission changes. **Decided 1 December 2026: kept as built.**
+- **Who approves by default:** online, the seller (if they hold the permission); in a push, only a named approver, so an
+  app that sends no approval fields gets its lower prices flagged.
+- **A person with no role has a 0% discount limit**, so a permission-only user can't discount without approval.
+- **Role copies:** a copy takes its template's discount limit only while it has none. An owner's value is kept, but a
+  copy the owner set to "no limit" (NULL) takes the template's value on the next `permissions:sync`.
+- **The discount check is a limit check.** A discount within the limit, or approved, is an allowed difference; the
+  stage's total-after-discount comparison is not a separate test on top of it. **Decided 1 December 2026: kept as
+  built** (stricter: a line charged above its quote can't make room for a discount).
+- **The web POS refusal** shows through the shared alert, one message per line, not under the line.
+
+### Test adaptations (existing tests, and why)
+
+- `PricingRuleTest`: a customer-specific rule names a `Customer`, not a staff `User` (part 2).
+- `SaleVatTest`, `SaleDiscountValidationTest`, `SaleNotificationsTest`: their seller holds `sales.override-price`. These
+  tests are about VAT, discounts and notifications; the price check itself is tested in `SalePriceCheckTest`.
+- `LowStockDefinitionTest` (stage 11c): dropped an over-strict `assertDontSee('Rice')`; the report page lists products
+  elsewhere, so the check that the report shows only low rows is the rows it shows, not the page text.
+
+### Reopened and fixed after review (24 November 2026)
+
+A review of the ticked items reopened five. The code faults are fixed below; the boxes stay open until you have
+reviewed the fixes.
+
+| Stage file item | What was wrong | Fix and evidence | Still needed |
+|---|---|---|---|
+| Part 2, thresholds in base units; and the acceptance criterion on `PriceResolver` | A rule naming no variation added every variation's lines together, so 12 red and 12 blue reached "24 or more" | `PriceResolver` counts the line's own variation. `PriceResolverTest` (minimum and maximum) | None |
+| Part 2, customer-specific rules name a customer | The migration accepted another business's customer; a refusal came after the columns were added, so it couldn't run again; the command skipped deleted rules, which the migration checked | The migration checks the rule's own business, before any change; the command checks the same rows. `PricingRuleCustomerMigrationTest` (on SQLite), `PriceResolverTest` | The rehearsal on `rehearsal_testing`. A rule naming a staff user whose id is also a customer's id in the same business can't be detected |
+| Part 3, offline review | The review showed no details for `price_mismatch` | The review shows the line, unit, expected and charged prices, the seller, the approver and whether they held the permission (the till has its own column), and the same for a discount. `SalePriceCheckTest` | None |
+| Part 7, note on `06-pricing-management.md` | It left out "`compare_at_price` is dropped" | Added | It belongs to the stage's shipping, which hasn't happened |
+
+### Built on 1 December 2026 (the open items of 24 November)
+
+| Stage file item | What | Evidence |
+|---|---|---|
+| Part 1, shop prices per unit on screen | The product's units page has a shop picker (the viewer's shops) and, per unit, the shop's selling and wholesale price (`products.units.shop-price`). Clearing both keeps the row with no prices, so the till's pull sees the change: shop prices have no sync deletion, and `UnitPrice` falls through a row with no price. | `ShopUnitPricesTest`; `ResourceMatrixTest` (B's unit is a 404, B's shop refused) |
+| Part 1, the resolver in the flat API, the store sync and the preview | Flat API `GET /api/products` and `/api/products/{product}`: a simple product's `selling_price` is its single-unit quote at the request's shop (`SingleUnitPrices`, one quote per page). WooCommerce and Shopify: the base unit's shop price (`UnitPrice::storePrice()`; a listing sells one unit, so no rules). The rule's page: `RulePreview`, the quote for each unit the rule covers at its threshold, beside the unit's own price. | `ShopUnitPricesTest`, `PricingRuleFormTest` |
+| Part 2, the pricing-rule form | The create, edit and show pages were empty placeholders from the first commit: they are built (Bootstrap), with the variation and unit choices following the product. A rule's variation and unit must belong to its product (and the unit to the variation): `exists:` alone accepted any of the business's. | `PricingRuleFormTest` |
+| Found while building part 1 | **A repriced product kept selling at its old price.** The product form writes `products.selling_price` only, and the base unit's price was copied once, at creation; the quote reads the base unit. A simple product's price change now moves its default variation, and a variation's price change its base unit. Products repriced on UAT since stage 11 still differ: `php artisan catalogue:sync-base-prices --business=<id>` (dry run; `--apply`) copies a simple product's price to its variation and base unit, and a variation's to its base unit. Run it in the rollout, before the till quotes from base units. | `ShopUnitPricesTest`, `SyncBasePricesCommandTest` |
+| Part 7 | CLAUDE.md, `pos-domain-rules` (its pricing section still named the removed `getBestPriceForProduct()`), `docs/flutter` (README "Prices (stage 11b)", products). | docs |
+| Tests the stage lists that were missing | Strip and box of a medicine; the crate's own and shop price against a rule; a crate line checked after a break across lines; a dated rule judged at the push's time; a web sale accepted with the override; the pull's `unit_prices` and rule fields. | `PriceResolverTest`, `SalePriceCheckTest`, `SyncPullTest` |
+
+### Open (not built)
+
+- **Decisions (yours):**
+  - An online `/api/v1` sale endpoint. None exists (tills record every sale through the push), so part 3's and part
+    4's `/api/v1` refusals and part 6's `/api/v1` item can't be met as written. The two `ApiErrorCode` cases are kept
+    for it.
+- **The app (paired release):** the approver's till PIN and its lockout (part 5).
+- **The migration rehearsal on `rehearsal_testing`.** Not run: artisan can't reach it, because `.env` sets
+  `DB_TEST_PORT=3307` while lerd's MySQL listens on 3306 (the MySQL test suite forces 3306 in its own config). It also
+  needs a fresh UAT snapshot (`php artisan db:snapshot`).
+- **The five items reopened on 24 November** (above): fixed, their boxes open until you review them.
+- Pre-existing, not changed here: `LiveLikeDatasetTest` (MySQL) occasionally sees a one-day difference in a user's
+  date of birth between two builds; stage 1a recorded an intermittent `users` difference in the same test.

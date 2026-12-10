@@ -134,6 +134,20 @@ class Product extends Model
             }
         });
 
+        // A simple product sells as its default variation, and that variation's base unit carries its price (stage 11).
+        // The product form edits the product's price only, so it is copied down here: otherwise the till's quote, which
+        // reads the base unit (stage 11b), would keep selling at the old price. Variations of a product with variations
+        // are edited on their own rows.
+        static::updated(function (Product $product): void {
+            $changed = array_intersect(['selling_price', 'wholesale_price'], array_keys($product->getChanges()));
+            if ($product->has_variations || $changed === []) {
+                return;
+            }
+
+            // Only what changed: a price the form didn't touch stays as the variation has it.
+            $product->defaultVariation()->first()?->update(collect($changed)->mapWithKeys(fn (string $key): array => [$key => $product->getAttribute($key)])->all());
+        });
+
         // A deleted product's units go with it (stage 11, step 2): keeps its
         // barcode free to reuse, since a variation (which doesn't soft-delete)
         // would otherwise still hold it on its base unit. A raw update, not

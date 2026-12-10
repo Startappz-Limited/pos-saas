@@ -204,6 +204,8 @@ it('rejects business B\'s ids on create', function (string $route, Closure $payl
     'product in B\'s shop' => ['products.store', fn ($b) => ['shop_id' => $b->shops[0]->id, 'name' => 'x', 'selling_price' => 10]],
     'purchase order from B\'s supplier' => ['purchase-orders.store', fn ($b) => ['supplier_id' => $b->supplier->id, 'shop_id' => $b->shops[0]->id]],
     'sale to B\'s customer of B\'s product' => ['sales.store', fn ($b) => ['customer_id' => $b->customer->id, 'items' => [['product_id' => $b->product->id, 'quantity' => 1, 'price' => 10]]]],
+    // The till's expected prices (stage 11b, step 1): B's product and B's customer are not found from A.
+    'quote for B\'s customer and product' => ['pos.quote', fn ($b) => ['customer_id' => $b->customer->id, 'items' => [['product_id' => $b->product->id, 'quantity' => 1]]]],
     // Stock → Low stock (stage 11c, step 1): B's supplier, B's shop and B's low line refused for A's owner.
     'draft order from B\'s low stock' => ['stock.low-stock.purchase-order', fn ($b) => app(TenantContext::class)->run($b->business, fn (): array => ['shop_id' => $b->shops[0]->id, 'supplier_id' => $b->supplier->id, 'lines' => [$b->product->id.':'.$b->product->defaultVariation->id]])],
 ]);
@@ -212,6 +214,22 @@ it('refuses to take a manual stock snapshot of business B\'s shop for business A
     $this->actingAs($this->fixture->a->owner)
         ->post(route('inventory-snapshots.generate'), ['shop_id' => $this->fixture->b->shops[0]->id])
         ->assertNotFound();
+});
+
+it('refuses business B\'s unit, and B\'s shop, to a shop price set by business A\'s owner (stage 11b, step 1)', function () {
+    $a = $this->fixture->a;
+    $b = $this->fixture->b;
+    $bUnit = app(TenantContext::class)->run($b->business, fn () => $b->product->defaultVariation->baseUnit);
+    $aUnit = app(TenantContext::class)->run($a->business, fn () => $a->product->defaultVariation->baseUnit);
+    app(TenantContext::class)->forget();
+    $this->actingAs($a->owner);
+
+    // B's product and unit: not found.
+    $this->put(route('products.units.shop-price', [$b->product, $bUnit]), ['shop_id' => $a->shops[0]->id, 'selling_price' => 1])->assertNotFound();
+    // A's own unit, priced at B's shop: refused.
+    $this->put(route('products.units.shop-price', [$a->product, $aUnit]), ['shop_id' => $b->shops[0]->id, 'selling_price' => 1])->assertSessionHasErrors('shop_id');
+
+    expect(DB::table('shop_unit_prices')->whereIn('unit_id', [$aUnit->id, $bUnit->id])->count())->toBe(0);
 });
 
 it('refuses to open business B, or make it the default, for business A\'s owner (stage 3)', function (string $route) {
