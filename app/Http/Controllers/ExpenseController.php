@@ -54,7 +54,7 @@ class ExpenseController extends Controller
         }
 
         if ($request->filled('start_date') && $request->filled('end_date')) {
-            $query->whereBetween('expense_date', [$request->start_date, $request->end_date]);
+            DayFilter::onDays($query, 'expense_date', $request->start_date, $request->end_date);
         }
 
         $expenses = $query->paginate(20);
@@ -354,7 +354,7 @@ class ExpenseController extends Controller
         if ($shopId) {
             $query->where('shop_id', $shopId);
         }
-        $query->whereBetween('expense_date', [$startDate, $endDate]);
+        DayFilter::onDays($query, 'expense_date', $startDate, $endDate);
 
         $totals = [
             'total' => (clone $query)->sum('amount'),
@@ -398,7 +398,7 @@ class ExpenseController extends Controller
         $shopId = auth()->user()->shop_id;
 
         $categories = ExpenseCategory::with(['expenses' => function ($q) use ($startDate, $endDate, $shopId) {
-            $q->whereBetween('expense_date', [$startDate, $endDate]);
+            DayFilter::onDays($q, 'expense_date', $startDate, $endDate);
             if ($shopId) {
                 $q->where('shop_id', $shopId);
             }

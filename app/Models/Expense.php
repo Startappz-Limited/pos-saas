@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ExpenseStatus;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToShop;
+use App\Support\DayFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -187,7 +188,7 @@ class Expense extends Model
 
     public function scopeForDateRange($query, $startDate, $endDate)
     {
-        return $query->whereBetween('expense_date', [$startDate, $endDate]);
+        return DayFilter::onDays($query, 'expense_date', $startDate, $endDate);
     }
 
     // Methods

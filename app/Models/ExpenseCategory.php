@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\CategoryStatus;
 use App\Enums\ExpenseCategoryType;
 use App\Models\Concerns\BelongsToBusiness;
+use App\Support\DayFilter;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -134,7 +135,7 @@ class ExpenseCategory extends Model
         $query = $this->expenses();
 
         if ($startDate && $endDate) {
-            $query->whereBetween('expense_date', [$startDate, $endDate]);
+            DayFilter::onDays($query, 'expense_date', $startDate, $endDate);
         }
 
         return $query->sum('amount');
