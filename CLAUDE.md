@@ -259,6 +259,9 @@ silently mixing patterns (see the skill's `CONFLICT:` protocol).
 - Tests must **not** wipe/truncate the real DB. Use an isolated test DB / transactions; never
   `RefreshDatabase` against shared data. See [.ai/general/safe-testing-guide.md](.ai/general/safe-testing-guide.md).
 - Do not delete tests without approval.
+- **Browser/UI runs follow the same rule as tests:** only against a `_testing` database (restored from a
+  snapshot), never the `.env` (UAT) database. The destructive-DB hook cannot see what a browser does, so
+  clicking "Complete sale" against UAT would write real rows.
 
 ## Commands Claude should know
 
@@ -295,6 +298,8 @@ php artisan audit:backfill-business            # dry run; --apply fills business
 # Stock snapshots (stage 11c): scheduled every 15 minutes and daily. A business's ledger start is recorded once, first:
 php artisan stock:ledger-start --business=1         # dry run; --apply records the first batch's time (days before are 'late')
 php artisan stock:snapshot                          # the nightly run, also by hand (takes every day since a shop's last run)
+# Prices (stage 11b): base units carry their product's price; fix products repriced before 11b (dry run, then --apply):
+php artisan catalogue:sync-base-prices --business=1
 # Commands on tenant data act for one business (stage 1c): --business=<id or uuid>, required when
 # there are several. Files from before stage 1c move into the business's folder:
 php artisan files:move-to-business --business=1   # dry run; --apply, then --apply --delete-originals
@@ -325,6 +330,21 @@ vendor/bin/pest --configuration=phpunit.mysql.local.xml --compact      # full su
 `SafetyHookTest` skips inside lerd's PHP container (no `jq`); when the hook or its cases change, run the cases
 through `.claude/hooks/block-destructive-db.sh` on the host.
 
+### Pull requests
+
+There is no CI, so the PR description is the only record of what was verified. Every PR needs:
+
+1. **`/pr-checklist` passed.** Its Step 4 runs the "Before pushing" block above; that block is the single
+   source of truth for the gate, so don't copy its commands elsewhere. Filtered test runs are fine while
+   iterating but are not enough to open a PR.
+2. **A body with** Why, What changed, UI flow (GIF + screenshots, for any user-visible change), How I
+   tested, and Deploy notes. The [pr-with-ui-evidence](.claude/skills/pr-with-ui-evidence/SKILL.md) skill
+   produces it: it exercises the flow in a browser, fixes failures, and records the run.
+3. **UI runs only against a `_testing` database** restored from a snapshot, never UAT (see Testing
+   conventions).
+
+Commit and push only when asked; asking for a PR counts as that ask. Never push to `main`.
+
 Prefer Laravel Boost MCP tools (`search-docs`, `database-query`, `database-schema`, `list-artisan-commands`,
 `get-absolute-url`, `browser-logs`) over manual equivalents. The app is served by Laravel Herd at a
 `*.test` host — use `get-absolute-url` for URLs.
@@ -342,10 +362,10 @@ Prefer Laravel Boost MCP tools (`search-docs`, `database-query`, `database-schem
 
 ## Skills & agents (load the focused one for your task)
 
-[.claude/skills/](.claude/skills/) holds 17 skills derived from `.ai/general` plus the codebase itself:
+[.claude/skills/](.claude/skills/) holds 18 skills derived from `.ai/general` plus the codebase itself:
 `laravel-standards` (index), `-security`, `-database`, `-api`, `-routing`, `-authorization`, `-audit`,
 `-architecture`, `-performance`, `-testing`, `-documentation`, `-integrations`, `bootstrap-ui`,
-`ui-design-standards`, `pr-checklist`, `pos-domain-rules`, `flutter-api-contract`. Prefer the specific
+`ui-design-standards`, `pr-checklist`, `pr-with-ui-evidence`, `pos-domain-rules`, `flutter-api-contract`. Prefer the specific
 skill over reasoning from generic Laravel habit — each one records where this codebase diverges from the
 written standards.
 
@@ -381,6 +401,16 @@ per-policy super-admin bypasses. Treat `.claude/` as authoritative for Claude Co
   inclusive and exclusive pricing do not add up the same way. **Profit is net of VAT**:
   `total_profit = total_amount - tax_amount - total_cost`. Read
   [docs/vat.md](docs/vat.md) before touching tax, sale totals or invoice numbering.
+- **Prices (stage 11b)** come from `App\Support\Pricing\PriceResolver::quote()`, never from `selling_price` directly:
+  the unit's price (the shop's `shop_unit_prices` row, else the unit's own, else base x factor; wholesale for a
+  wholesale customer), then the best quantity-break rule (its price **per base unit** x factor; thresholds in whole
+  base units summed across the sale's lines of the variation, or of the rule's unit), the **lower** of the two — a rule
+  never raises a price. The server checks every recorded sale against it (`CheckSalePrices`), one cent per line of
+  tolerance: online a lower price needs `sales.override-price` and is otherwise refused; a till's push is recorded and
+  reviewed as `price_mismatch`. Discounts above the person's role limit (`roles.max_discount_percent`, NULL = none)
+  need a `sales.override-price` approver. A base unit carries its variation's prices (model hooks keep them in step).
+  Details in [pos-domain-rules](.claude/skills/pos-domain-rules/SKILL.md#pricing-resolution-stage-11b) and
+  [stage 11b](docs/saas/stages/11b-prices-and-discounts.md).
 - **Invoice numbers** come from `InvoiceNumberService`, never `Str::random()`: a till numbers in its
   register's series (`INV-{shop}-{register}-{year}-{n}`); everything the server numbers (web POS, flat
   API, online orders, abandoned carts) takes the shop's **web series** `nextWeb()`
@@ -520,8 +550,6 @@ Reported from evidence in the repo — not invented:
 - **Security baseline items still pending** (per `.ai/general/SECURITY_ENFORCEMENT.md`): no security-headers
   middleware, `Password::defaults()` not applied, HTTPS not forced in production, honeypot missing from most
   forms.
-- **`.env.example` is missing some keys the code reads** — the remaining `config/services.php` ones; see
-  the list above.
 - **Performance basics unused**: no `Cache::` usage in `app/` beyond one SMS service, and no
   `chunk()`/`chunkById()`/`lazy()`/`cursor()` anywhere — exports and reports materialise everything.
   Several report queries use `whereDate()` on indexed columns, defeating the `['shop_id','created_at']`

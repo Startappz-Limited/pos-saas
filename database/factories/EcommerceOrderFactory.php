@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\EcommerceOrder>
+ * @extends Factory<EcommerceOrder>
  */
 class EcommerceOrderFactory extends Factory
 {
@@ -27,7 +27,7 @@ class EcommerceOrderFactory extends Factory
             'shop_id' => Shop::factory(),
             'platform' => fake()->randomElement(['woocommerce', 'shopify']),
             'platform_order_id' => (string) fake()->unique()->numberBetween(1000, 99999),
-            'order_number' => '#' . fake()->unique()->numberBetween(1001, 99999),
+            'order_number' => '#'.fake()->unique()->numberBetween(1001, 99999),
             'status' => fake()->randomElement(EcommerceOrderStatus::cases()),
             'payment_method' => fake()->randomElement(['cod', 'mpesa', 'card', 'bank_transfer']),
             'payment_status' => fake()->randomElement(['paid', 'unpaid']),
@@ -50,24 +50,24 @@ class EcommerceOrderFactory extends Factory
                 'city' => fake()->city(),
                 'country' => 'KE',
             ],
-            'platform_created_at' => fake()->dateTimeBetween('-30 days'),
+            'platform_created_at' => fake()->dateTimeBetween(now()->subDays(30), now()),
             'last_synced_at' => now(),
         ];
     }
 
     public function woocommerce(): static
     {
-        return $this->state(fn() => ['platform' => 'woocommerce']);
+        return $this->state(fn () => ['platform' => 'woocommerce']);
     }
 
     public function shopify(): static
     {
-        return $this->state(fn() => ['platform' => 'shopify']);
+        return $this->state(fn () => ['platform' => 'shopify']);
     }
 
     public function pending(): static
     {
-        return $this->state(fn() => [
+        return $this->state(fn () => [
             'status' => EcommerceOrderStatus::Pending,
             'payment_status' => 'unpaid',
         ]);
@@ -75,7 +75,7 @@ class EcommerceOrderFactory extends Factory
 
     public function processing(): static
     {
-        return $this->state(fn() => [
+        return $this->state(fn () => [
             'status' => EcommerceOrderStatus::Processing,
             'payment_status' => 'paid',
         ]);
@@ -83,7 +83,7 @@ class EcommerceOrderFactory extends Factory
 
     public function completed(): static
     {
-        return $this->state(fn() => [
+        return $this->state(fn () => [
             'status' => EcommerceOrderStatus::Completed,
             'payment_status' => 'paid',
         ]);
@@ -91,7 +91,7 @@ class EcommerceOrderFactory extends Factory
 
     public function cod(): static
     {
-        return $this->state(fn() => [
+        return $this->state(fn () => [
             'payment_method' => 'cod',
             'payment_status' => 'unpaid',
         ]);
@@ -99,7 +99,7 @@ class EcommerceOrderFactory extends Factory
 
     public function converted(): static
     {
-        return $this->state(fn() => [
+        return $this->state(fn () => [
             'converted_at' => now(),
         ]);
     }

@@ -37,7 +37,7 @@ class StockIntakeFactory extends Factory
             'supplier_id' => Supplier::factory(),
             'product_id' => Product::factory(),
             'status' => StockIntakeStatus::PENDING,
-            'intake_date' => fake()->dateTimeBetween('-30 days', 'now'),
+            'intake_date' => fake()->dateTimeBetween(now()->subDays(30), now()),
             'quantity_received' => $quantityReceived,
             'quantity_accepted' => $quantityAccepted,
             'quantity_rejected' => $quantityRejected,
@@ -112,7 +112,7 @@ class StockIntakeFactory extends Factory
     public function withExpiry(): static
     {
         return $this->state(fn (array $attributes) => [
-            'expiry_date' => fake()->dateTimeBetween('+6 months', '+2 years'),
+            'expiry_date' => fake()->dateTimeBetween(now()->addMonths(6), now()->addYears(2)),
         ]);
     }
 }

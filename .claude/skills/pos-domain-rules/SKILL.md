@@ -180,14 +180,48 @@ Rules:
 - ⚠️ Payments collected after the sale (`sale_payments`) carry no session, so collected cash never appears in
   a drawer's expected cash (noted for stage 14).
 
-## Pricing resolution
+## Pricing resolution (stage 11b)
 
-`PricingService::getBestPriceForProduct()` is the single entry point for "what does this cost right now".
-Pricing rules are time-bounded (active / upcoming / expired scopes) and typed by `PricingType` and
-`DiscountType`. Wholesale vs retail follows `CustomerType`/`SaleType`.
+`App\Support\Pricing\PriceResolver::quote($shop, $customer, $lines, $at)` is the single entry point for "what does
+this cost": it prices a whole cart, because quantity breaks sum across lines. (`PricingService::getBestPriceForProduct()`
+had no caller and is gone.) Per line:
 
-Always resolve price through that method rather than reading `selling_price` directly, or time-bounded
-promotions and wholesale tiers silently stop applying.
+1. **The unit's price** (`UnitPrice::exact()`): the shop's `shop_unit_prices` row for that unit, else the unit's own
+   price, else the base unit's price x factor. A wholesale customer (`customer_type = wholesale`) takes
+   `wholesale_price` at whichever level has one, else that level's selling price. A shop-price row with both prices
+   NULL is a cleared override (kept so tills see the change; shop prices have no sync deletion).
+2. **The best rule** that applies at `$at` (active, in its dates, for the named customer or none, the rule's variation
+   and unit when it names them): its price is **per base unit**, after its percentage and amount discounts, x the
+   line's factor. Thresholds (`min_quantity`/`max_quantity`, whole base units) count the sum of `base_quantity` over
+   the sale's lines **of the line's own variation** (of the rule's unit only, for a unit-scoped rule): a crate and 3
+   bottles are 27; 12 red and 12 blue are not 24.
+3. **The lower of the two.** A rule never raises a price. All bcmath, money strings to the cent.
+
+Where it is used: the web POS (`POST /pos/quote` after each cart change), the server's price check on every recorded
+sale (`CheckSalePrices`), the flat API's product responses (`SingleUnitPrices`: a simple product's `selling_price` is
+its single-unit quote at the request's shop), the online stores (`UnitPrice::storePrice()`: the base unit's shop price,
+no rules) and the pricing rule's page (`RulePreview`). **Never price from `products.selling_price` directly.**
+
+- **Base units carry the variation's prices.** Editing a simple product's price copies it to its default variation, and
+  a variation's price change moves its base unit (`Product`/`ProductVariation` `updated` hooks). Without that the quote
+  would keep selling at the old price. `catalogue:sync-base-prices` (dry run; `--apply`) repairs products repriced
+  before stage 11b.
+- **The price check** (`CheckSalePrices` + `PriceAssessment`), on the web POS, the flat API (`RecordSale`) and the
+  push, judged at the sale's completion time (a push's `recorded_at`): a line is short only when its charged total is
+  more than **KES 0.01** under its expected total (one cent per line, whatever the quantity). Every line records
+  `expected_unit_price`, and `price_overridden_by` / `override_approved_at` when a lower price was allowed.
+  - **Online** (web POS, flat API): a short line needs `sales.override-price` (the seller's, or a named approver's),
+    else it is refused before anything is written (flat API: `{success: false, message}`, no code).
+  - **Push**: never refused for price. A short line is recorded as charged and put on the sync review as
+    `price_mismatch` (`kind = line`): open, unless the named approver holds `sales.override-price` (then resolved
+    "authorised override"). An app that names no approver gets its lower prices flagged. Online-store orders and
+    abandoned carts are priced by the store and aren't checked.
+- **Discount limits:** `roles.max_discount_percent` (NULL: no limit); a person's limit is the highest of their roles'
+  in the business (no role: 0%). Templates: cashier, clerk, accountant 0%; manager and owner NULL. Above the limit
+  needs a `sales.override-price` holder's approval (`sales.discount_approved_by`); online it is refused, on a push it
+  is `price_mismatch` with `kind = discount`.
+- **`/api/v1` has no sale endpoint**: tills record every sale through the push, so the `ApiErrorCode` cases
+  `price_below_expected` and `discount_above_limit` exist for an online v1 sale endpoint that hasn't been built.
 
 ## Units, quantities and batches (stage 11)
 

@@ -115,6 +115,9 @@
                                         @case(\App\Models\SyncIssue::OUTBOX_ITEM_DISCARDED)
                                             {{ __(':person discarded a :type at till :till: :reason', ['person' => $details['person'] ?? '?', 'type' => str_replace('_', ' ', $details['item_type'] ?? ''), 'till' => $details['till'] ?? '?', 'reason' => $details['reason'] ?? '']) }}
                                             @break
+                                        @case(\App\Models\SyncIssue::PRICE_MISMATCH)
+                                            @include('sync-issues.partials.price-mismatch')
+                                            @break
                                     @endswitch
                                 </td>
                                 <td class="text-nowrap small">{{ $issue->created_at->diffForHumans() }}</td>

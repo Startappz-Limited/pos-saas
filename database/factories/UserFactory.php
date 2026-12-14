@@ -36,7 +36,7 @@ class UserFactory extends Factory
             'remember_token' => Str::random(10),
             'phone' => fake()->phoneNumber(),
             'address' => fake()->address(),
-            'date_of_birth' => fake()->date('Y-m-d', '-18 years'),
+            'date_of_birth' => fake()->date('Y-m-d', now()->subYears(18)),
             'status' => UserStatus::ACTIVE,
         ];
     }

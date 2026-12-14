@@ -1,13 +1,16 @@
 <?php
 
 use App\Enums\ApiErrorCode;
+use App\Enums\PricingType;
 use App\Enums\QuarantineStatus;
 use App\Enums\StockMovementType;
 use App\Models\CostLayer;
 use App\Models\Customer;
+use App\Models\PricingRule;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\Register;
+use App\Models\ShopUnitPrice;
 use App\Models\User;
 use App\Services\Stock\QuarantineService;
 use App\Services\Stock\StockLedger;
@@ -217,4 +220,39 @@ it('sends a quarantine release on the next incremental pull, from the cursor of 
 
     $after = pullAsTill($this->token, $before->json('meta.cursor'))->assertOk();
     expect($row($after))->toMatchArray(['quarantined_quantity' => '0.000', 'sellable_quantity' => '3.000']);
+});
+
+it('sends the till\'s shop\'s unit prices, and the pricing rules\' variation, unit and customer (stage 11b, step 6)', function () {
+    [$crate, $rule] = $this->tenant->run($this->a->business, function () {
+        $product = $this->a->product;
+        $crate = $product->defaultVariation->units()->create([
+            'business_id' => $product->business_id, 'name' => 'crate', 'factor' => 24, 'precision' => 0, 'selling_price' => 2280, 'is_base' => false,
+        ]);
+        ShopUnitPrice::create(['shop_id' => $this->shop1->id, 'unit_id' => $crate->id, 'selling_price' => 2200, 'wholesale_price' => 2100]);
+        // Another shop's price for the same unit never reaches this till.
+        ShopUnitPrice::create(['shop_id' => $this->shop2->id, 'unit_id' => $crate->id, 'selling_price' => 2250]);
+        $rule = PricingRule::create([
+            'name' => 'Crates for a regular', 'type' => PricingType::CUSTOMER_SPECIFIC, 'product_id' => $product->id,
+            'unit_id' => $crate->id, 'customer_id' => $this->a->customer->id, 'price' => 90, 'min_quantity' => 24, 'is_active' => true, 'priority' => 0,
+        ]);
+
+        return [$crate, $rule];
+    });
+    $this->travel(2)->seconds();
+
+    $response = pullAsTill($this->token)->assertOk();
+
+    expect($response->json('data.unit_prices'))->toBe([[
+        'unit_uuid' => $crate->uuid,
+        'selling_price' => '2200.00',
+        'wholesale_price' => '2100.00',
+        'updated_at' => $response->json('data.unit_prices.0.updated_at'),
+    ]]);
+
+    $pulled = collect($response->json('data.pricing_rules'))->firstWhere('uuid', $rule->uuid);
+    expect($pulled['unit_uuid'])->toBe($crate->uuid)
+        // The hidden default variation of a product without variations is null.
+        ->and($pulled['variation_uuid'])->toBeNull()
+        ->and($pulled['customer_uuid'])->toBe($this->a->customer->uuid)
+        ->and($pulled['min_quantity'])->toBe(24);
 });

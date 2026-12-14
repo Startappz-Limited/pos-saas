@@ -111,3 +111,28 @@ All error responses follow a consistent structure:
   search also matches a unit's own barcode, exactly.
 - **Not sent:** a waiting product barcode (`unassigned_barcodes`) appears on no pull or flat response until an owner
   assigns it.
+
+## Prices (stage 11b)
+
+- **Pull** (`/api/v1/sync/pull`), additions only:
+  - `unit_prices`: the till's own shop's price for a unit, overriding the unit's own price there. `unit_uuid`,
+    `selling_price`, `wholesale_price` (money strings, `wholesale_price` may be null), `updated_at`. Only the till's
+    shop's rows are sent; an old cursor's first pull after the upgrade sends them all. An owner who clears a shop price
+    leaves the row with both prices null (it comes as an update, never in `deletions`): a null `selling_price` means
+    the unit's own price applies at this shop, and a null `wholesale_price` falls back to the shop's `selling_price`.
+  - `pricing_rules` gain `variation_uuid` and `unit_uuid` (null when the rule covers every variation or any unit; the
+    hidden default variation of a product without variations is always null) and `customer_uuid` from `customers`.
+    `min_quantity` and `max_quantity` stay integers, in **base units**, counted across all the sale's lines of the
+    variation (of the rule's unit only, when it names one). A rule's `price` is per base unit: a line in a larger unit
+    is offered `price x factor`.
+  - `staff[].permissions` already carries `sales.override-price` for the people who may approve a lower price.
+- **How a line is priced** (as the server's `PriceResolver` does): the shop's price for the unit, else the unit's own
+  price (`wholesale_price` for a wholesale customer when set), else the base unit's price x factor; then the best
+  quantity-break rule that applies at the sale's time, as `rule price x factor`; the **lower** of the two. A rule never
+  raises a price.
+- **Flat API product responses** (`GET /api/products`, `GET /api/products/{product}`): a simple product's
+  `selling_price` is its single-unit price at the request's shop (`shop_id`, else the user's shop), as the till would
+  charge one unit: the shop's price for the base unit, or a rule a single unit reaches, when lower. Products with
+  variations keep the prices on their variation rows.
+- **Refusals** (online only, never on a push) and approvals: see
+  [Sales: expected prices and approvals](./03-sales.md#expected-prices-and-approvals-stage-11b).

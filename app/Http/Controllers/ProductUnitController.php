@@ -6,6 +6,8 @@ use App\Exceptions\BusinessRuleException;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\ProductVariation;
+use App\Models\Shop;
+use App\Models\ShopUnitPrice;
 use App\Rules\QuantityForUnit;
 use App\Rules\UniqueForTenant;
 use Illuminate\Http\RedirectResponse;
@@ -19,13 +21,55 @@ use Illuminate\View\View;
  */
 class ProductUnitController extends Controller
 {
-    public function index(Product $product): View
+    public function index(Request $request, Product $product): View
     {
         $this->authorize('update', $product);
 
         $variations = $product->sellableVariations()->with(['units' => fn ($units) => $units->orderBy('sort_order')->orderBy('id')])->orderBy('id')->get();
 
-        return view('products.units', compact('product', 'variations'));
+        // Shop prices are per shop (stage 11b): the shops the viewer can reach, one of which the page prices for.
+        $shops = Shop::query()->visibleTo($request->user())->orderBy('name')->get();
+        $shop = $shops->firstWhere('id', $request->integer('shop')) ?? $shops->first();
+        $shopPrices = $shop === null ? collect() : ShopUnitPrice::query()->where('shop_id', $shop->id)->get()->keyBy('unit_id');
+
+        return view('products.units', compact('product', 'variations', 'shops', 'shop', 'shopPrices'));
+    }
+
+    /**
+     * A shop's price for one unit (stage 11b): what the shop charges for that unit, instead of the unit's own price.
+     * Blank prices clear the override, so the unit falls back to its own price, then to base x factor.
+     */
+    public function shopPrice(Request $request, Product $product, ProductUnit $unit): RedirectResponse
+    {
+        $this->authorize('update', $product);
+        $this->ownUnit($product, $unit);
+
+        $data = $request->validate([
+            'shop_id' => ['required', 'integer', 'exists:shops,id'],
+            'selling_price' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
+            'wholesale_price' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
+        ]);
+
+        $shop = Shop::query()->visibleTo($request->user())->whereKey($data['shop_id'])->first();
+        abort_if($shop === null, 403, __('This action is unauthorized.'));
+
+        $selling = $data['selling_price'] ?? null;
+        $wholesale = $data['wholesale_price'] ?? null;
+
+        // Blank prices clear the override but keep its row, so the till's next pull sees the change (a deleted row would
+        // never reach it: shop prices have no sync deletion). A row with no prices falls back to the unit's own price.
+        if ($selling === null && $wholesale === null) {
+            ShopUnitPrice::query()->where('shop_id', $shop->id)->where('unit_id', $unit->id)->first()?->update(['selling_price' => null, 'wholesale_price' => null]);
+
+            return back()->with('success', __('Price for :unit at :shop removed: the unit\'s own price applies.', ['unit' => $unit->name, 'shop' => $shop->name]));
+        }
+
+        ShopUnitPrice::query()->updateOrCreate(
+            ['shop_id' => $shop->id, 'unit_id' => $unit->id],
+            ['selling_price' => $selling, 'wholesale_price' => $wholesale],
+        );
+
+        return back()->with('success', __('Price for :unit at :shop saved.', ['unit' => $unit->name, 'shop' => $shop->name]));
     }
 
     public function store(Request $request, Product $product): RedirectResponse
