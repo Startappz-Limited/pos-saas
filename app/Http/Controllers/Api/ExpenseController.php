@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\CashRegister;
 use App\Models\Expense;
 use App\Models\Shop;
+use App\Support\DayFilter;
+use App\Support\PageSize;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +50,7 @@ class ExpenseController extends Controller
         if ($request->filled('start_date') && $request->filled('end_date')) {
             $query->forDateRange($request->start_date, $request->end_date);
         } elseif ($request->filled('date')) {
-            $query->whereDate('expense_date', $request->date);
+            DayFilter::on($query, 'expense_date', $request->date);
         }
 
         // Filter by payment status
@@ -67,7 +69,7 @@ class ExpenseController extends Controller
         }
 
         $expenses = $query->latest('expense_date')
-            ->paginate($request->input('per_page', 20));
+            ->paginate(PageSize::from($request, 20));
 
         return response()->json([
             'success' => true,

@@ -6,6 +6,7 @@ use App\Exceptions\BusinessRuleException;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToBusiness;
 use App\Models\Concerns\BelongsToShop;
+use App\Support\DayFilter;
 use App\Support\Tenancy\ViewerShop;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -147,7 +148,7 @@ class CashRegister extends Model
 
     public function scopeForDate($query, $date)
     {
-        return $query->whereDate('register_date', $date);
+        return DayFilter::on($query, 'register_date', $date);
     }
 
     public function scopeForShop($query, $shopId)
@@ -195,18 +196,30 @@ class CashRegister extends Model
 
     public function updateSalesTotals(): void
     {
-        $sales = $this->sales()->where('status', 'completed')->get();
+        $byMethod = [
+            'total_cash_sales' => 'cash',
+            'total_card_sales' => 'card',
+            'total_credit_sales' => 'credit',
+            'total_mobile_money_sales' => 'mobile_money',
+            'total_bank_transfer_sales' => 'bank_transfer',
+            'total_cheque_sales' => 'cheque',
+        ];
 
-        $this->update([
-            'total_sales' => $sales->sum('total_amount'),
-            'total_cash_sales' => $sales->where('payment_method', 'cash')->sum('total_amount'),
-            'total_card_sales' => $sales->where('payment_method', 'card')->sum('total_amount'),
-            'total_credit_sales' => $sales->where('payment_method', 'credit')->sum('total_amount'),
-            'total_mobile_money_sales' => $sales->where('payment_method', 'mobile_money')->sum('total_amount'),
-            'total_bank_transfer_sales' => $sales->where('payment_method', 'bank_transfer')->sum('total_amount'),
-            'total_cheque_sales' => $sales->where('payment_method', 'cheque')->sum('total_amount'),
-            'transaction_count' => $sales->count(),
-        ]);
+        // One aggregate query instead of loading every sale of the session into PHP;
+        // SQL also adds the decimals exactly, where a float sum could drift.
+        $query = $this->sales()->toBase()
+            ->where('status', 'completed')
+            ->selectRaw('COUNT(*) as transaction_count')
+            ->selectRaw('COALESCE(SUM(total_amount), 0) as total_sales');
+
+        foreach ($byMethod as $column => $method) {
+            $query->selectRaw("COALESCE(SUM(CASE WHEN payment_method = ? THEN total_amount ELSE 0 END), 0) as {$column}", [$method]);
+        }
+
+        $totals = (array) $query->first();
+        $totals['transaction_count'] = (int) $totals['transaction_count'];
+
+        $this->update(array_intersect_key($totals, array_flip(['total_sales', 'transaction_count', ...array_keys($byMethod)])));
     }
 
     /**
@@ -224,7 +237,7 @@ class CashRegister extends Model
         return self::where('shop_id', $shopId)
             ->where('register_id', $registerId)
             ->where('status', 'open')
-            ->whereDate('register_date', today())
+            ->tap(fn ($query) => DayFilter::on($query, 'register_date', today()))
             ->first();
     }
 

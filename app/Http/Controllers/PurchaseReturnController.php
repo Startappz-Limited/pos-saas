@@ -13,6 +13,7 @@ use App\Models\Shop;
 use App\Models\StockIntake;
 use App\Models\Supplier;
 use App\Services\PurchaseReturnService;
+use App\Support\PageSize;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -26,7 +27,7 @@ class PurchaseReturnController extends Controller
         $this->authorize('viewAny', PurchaseReturn::class);
 
         $purchaseReturns = $this->purchaseReturnService->getAllReturns(
-            perPage: $request->integer('per_page', 15),
+            perPage: PageSize::from($request, 15),
             search: $request->input('search'),
             status: $request->input('status'),
             reason: $request->input('reason'),

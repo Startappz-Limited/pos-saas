@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Models\Shop;
 use App\Models\User;
 use App\Services\UserService;
+use App\Support\PageSize;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -28,7 +29,7 @@ class UserController extends Controller
         $this->authorize('viewAny', User::class);
 
         $filters = $request->only(['status', 'role', 'search']);
-        $users = $this->userService->getPaginated($filters, $request->get('per_page', 15));
+        $users = $this->userService->getPaginated($filters, PageSize::from($request, 15));
         $statistics = $this->userService->getStatistics();
         $roles = Role::select('id', 'name')->get();
 

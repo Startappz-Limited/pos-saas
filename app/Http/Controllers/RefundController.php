@@ -7,6 +7,7 @@ use App\Models\Refund;
 use App\Models\SaleReturn;
 use App\Models\Shop;
 use App\Services\ReturnService;
+use App\Support\PageSize;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -38,7 +39,7 @@ class RefundController extends Controller
             $query->where('shop_id', $request->input('shop_id'));
         }
 
-        $refunds = $query->latest()->paginate($request->input('per_page', 15));
+        $refunds = $query->latest()->paginate(PageSize::from($request, 15));
         $shops = Shop::active()->select('id', 'name')->orderBy('name')->get();
 
         return view('refunds.index', compact('refunds', 'shops'));

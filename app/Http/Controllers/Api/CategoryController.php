@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Support\PageSize;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -25,7 +26,7 @@ class CategoryController extends Controller
             $query->rootCategories();
         }
 
-        $categories = $query->ordered()->paginate($request->input('per_page', 50));
+        $categories = $query->ordered()->paginate(PageSize::from($request, 50));
 
         return response()->json([
             'success' => true,

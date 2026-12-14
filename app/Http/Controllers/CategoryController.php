@@ -6,6 +6,7 @@ use App\Http\Requests\StoreCategoryRequest;
 use App\Http\Requests\UpdateCategoryRequest;
 use App\Models\Category;
 use App\Services\CategoryService;
+use App\Support\PageSize;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ class CategoryController extends Controller
         $this->authorize('viewAny', Category::class);
 
         $categories = $this->categoryService->getAllCategories(
-            perPage: $request->get('per_page', 15),
+            perPage: PageSize::from($request, 15),
             search: $request->get('search'),
             status: $request->get('status')
         );

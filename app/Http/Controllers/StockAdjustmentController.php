@@ -12,6 +12,7 @@ use App\Models\Shop;
 use App\Models\StockAdjustment;
 use App\Services\Stock\StockLedger;
 use App\Services\StockAdjustmentService;
+use App\Support\PageSize;
 use App\Support\Stock\AdjustmentApproval;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,7 +28,7 @@ class StockAdjustmentController extends Controller
         $this->authorize('viewAny', StockAdjustment::class);
 
         $adjustments = $this->stockAdjustmentService->getAllAdjustments(
-            perPage: $request->input('per_page', 15),
+            perPage: PageSize::from($request, 15),
             search: $request->input('search'),
             status: $request->input('status'),
             type: $request->input('type'),

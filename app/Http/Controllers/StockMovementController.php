@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\Shop;
 use App\Models\StockMovement;
 use App\Services\StockMovementService;
+use App\Support\PageSize;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -18,7 +19,7 @@ class StockMovementController extends Controller
         $this->authorize('viewAny', StockMovement::class);
 
         $movements = $this->stockMovementService->getAllMovements(
-            perPage: $request->input('per_page', 15)
+            perPage: PageSize::from($request, 15)
         );
 
         $shops = Shop::active()->select('id', 'name')->orderBy('name')->get();

@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\CashRegister;
 use App\Models\Sale;
 use App\Models\Shop;
+use App\Support\DayFilter;
+use App\Support\PageSize;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,7 +24,7 @@ class ReportController extends Controller
             ->tap(fn ($query) => app(TenantContext::class)->restrictToShops($query, 'shop_id'))
             ->where('shop_id', $shopId)
             ->where('status', 'completed')
-            ->whereDate('completed_at', $date)
+            ->tap(fn ($query) => DayFilter::within($query, 'completed_at', $date))
             ->selectRaw('COALESCE(SUM(total_amount), 0) as total_sales')
             ->selectRaw('COALESCE(SUM(total_cost), 0) as total_cost')
             ->selectRaw('COALESCE(SUM(total_profit), 0) as total_profit')
@@ -34,7 +36,7 @@ class ReportController extends Controller
         $sales = Sale::with(['customer', 'source'])
             ->where('shop_id', $shopId)
             ->where('status', 'completed')
-            ->whereDate('completed_at', $date)
+            ->tap(fn ($query) => DayFilter::within($query, 'completed_at', $date))
             ->latest('completed_at')
             ->get();
 
@@ -55,7 +57,7 @@ class ReportController extends Controller
 
         $register = CashRegister::with(['user', 'closedBy'])
             ->where('shop_id', $shopId)
-            ->whereDate('register_date', $date)
+            ->tap(fn ($query) => DayFilter::on($query, 'register_date', $date))
             ->first();
 
         if (! $register) {
@@ -78,7 +80,7 @@ class ReportController extends Controller
     {
         $date = $request->input('date', today()->toDateString());
         $shopId = auth()->user()->shop_id ?? Shop::first()?->id;
-        $limit = $request->input('limit', 10);
+        $limit = PageSize::limit($request, 10);
 
         $topProducts = DB::table('sale_items')
             ->tap(fn ($query) => app(TenantContext::class)->restrictToShops($query, 'sales.shop_id'))
@@ -86,7 +88,7 @@ class ReportController extends Controller
             ->join('products', 'sale_items.product_id', '=', 'products.id')
             ->where('sales.shop_id', $shopId)
             ->where('sales.status', 'completed')
-            ->whereDate('sales.completed_at', $date)
+            ->tap(fn ($query) => DayFilter::within($query, 'sales.completed_at', $date))
             ->selectRaw('products.id, products.name, products.sku')
             ->selectRaw('SUM(COALESCE(sale_items.base_quantity, sale_items.quantity)) as total_quantity')
             ->selectRaw('SUM(sale_items.line_total) as total_revenue')
@@ -110,7 +112,7 @@ class ReportController extends Controller
             ->where('shop_id', $shopId)
             ->whereIn('payment_status', ['unpaid', 'partial'])
             ->latest('created_at')
-            ->paginate($request->input('per_page', 20));
+            ->paginate(PageSize::from($request, 20));
 
         $totals = (array) DB::table('sales')->whereNull('sales.deleted_at')
             ->tap(fn ($query) => app(TenantContext::class)->restrictToShops($query, 'shop_id'))

@@ -16,6 +16,7 @@ use App\Models\Alert;
 use App\Models\EcommerceOrder;
 use App\Models\Shop;
 use App\Models\User;
+use App\Support\PageSize;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
@@ -65,7 +66,7 @@ class EcommerceOrderController extends Controller
             }
         }
 
-        $orders = $query->paginate($request->input('per_page', 20));
+        $orders = $query->paginate(PageSize::from($request, 20));
 
         $statisticsQuery = DB::table('ecommerce_orders')
             ->whereNull('deleted_at')

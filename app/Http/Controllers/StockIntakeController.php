@@ -11,6 +11,7 @@ use App\Models\Shop;
 use App\Models\StockIntake;
 use App\Models\Supplier;
 use App\Services\StockIntakeService;
+use App\Support\PageSize;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -29,7 +30,7 @@ class StockIntakeController extends Controller
         $this->authorize('viewAny', StockIntake::class);
 
         $stockIntakes = $this->stockIntakeService->getAllStockIntakes(
-            perPage: $request->input('per_page', 15),
+            perPage: PageSize::from($request, 15),
             search: $request->input('search'),
             status: $request->input('status'),
             shopId: $request->input('shop_id'),

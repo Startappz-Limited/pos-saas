@@ -7,6 +7,7 @@ use App\Http\Requests\StoreSupplierRequest;
 use App\Http\Requests\UpdateSupplierRequest;
 use App\Models\Supplier;
 use App\Services\SupplierService;
+use App\Support\PageSize;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class SupplierController extends Controller
         $this->authorize('viewAny', Supplier::class);
 
         $suppliers = $this->supplierService->getAllSuppliers(
-            perPage: $request->get('per_page', 15),
+            perPage: PageSize::from($request, 15),
             search: $request->get('search'),
             status: $request->get('status') ? SupplierStatus::from($request->get('status')) : null,
             country: $request->get('country')
@@ -128,7 +129,7 @@ class SupplierController extends Controller
         $this->authorize('viewAny', Supplier::class);
 
         $topSuppliers = $this->supplierService->getTopSuppliers(
-            limit: $request->get('limit', 10)
+            limit: PageSize::limit($request, 10)
         );
 
         return view('suppliers.top', compact('topSuppliers'));

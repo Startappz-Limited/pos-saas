@@ -11,6 +11,7 @@ use App\Models\ShopVariation;
 use App\Models\Supplier;
 use App\Models\UnassignedBarcode;
 use App\Services\ProductService;
+use App\Support\PageSize;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
@@ -28,7 +29,7 @@ class ProductController extends Controller
         $this->authorize('viewAny', Product::class);
 
         $products = $this->productService->getAllProducts(
-            perPage: $request->get('per_page', 15),
+            perPage: PageSize::from($request, 15),
             search: $request->get('search'),
             status: $request->get('status'),
             categoryId: $request->get('category_id'),

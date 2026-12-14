@@ -151,7 +151,7 @@ class CreditTransaction extends Model
         return $query->where('is_overdue', true)
             ->orWhere(function ($query): void {
                 $query->where('debit', '>', 0)
-                    ->whereDate('due_date', '<', today());
+                    ->where('due_date', '<', today()->toDateString());
             });
     }
 

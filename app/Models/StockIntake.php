@@ -6,6 +6,7 @@ use App\Casts\Quantity;
 use App\Enums\StockIntakeQualityStatus;
 use App\Enums\StockIntakeStatus;
 use App\Models\Concerns\BelongsToShop;
+use App\Support\DayFilter;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -195,7 +196,7 @@ class StockIntake extends Model
 
     public function scopeWithinDateRange($query, $startDate, $endDate)
     {
-        return $query->whereBetween('intake_date', [$startDate, $endDate]);
+        return DayFilter::onDays($query, 'intake_date', $startDate, $endDate);
     }
 
     // Helper Methods

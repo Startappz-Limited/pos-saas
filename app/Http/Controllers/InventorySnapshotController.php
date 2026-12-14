@@ -6,6 +6,8 @@ use App\Actions\CreateInventorySnapshot;
 use App\Models\InventorySnapshot;
 use App\Models\Product;
 use App\Models\Shop;
+use App\Support\DayFilter;
+use App\Support\PageSize;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,10 +30,10 @@ class InventorySnapshotController extends Controller
         }
 
         if ($request->filled('date')) {
-            $query->whereDate('snapshot_date', $request->input('date'));
+            DayFilter::on($query, 'snapshot_date', $request->input('date'));
         }
 
-        $snapshots = $query->latest('snapshot_date')->paginate($request->input('per_page', 15));
+        $snapshots = $query->latest('snapshot_date')->paginate(PageSize::from($request, 15));
 
         $shops = Shop::active()->select('id', 'name')->orderBy('name')->get();
         $products = Product::active()->select('id', 'name')->orderBy('name')->get();
@@ -82,7 +84,7 @@ class InventorySnapshotController extends Controller
         $rows = $day === null ? collect() : InventorySnapshot::query()
             ->with('shop:id,name')
             ->whereIn('shop_id', $accessible)
-            ->whereDate('snapshot_date', $day)
+            ->tap(fn ($query) => DayFilter::on($query, 'snapshot_date', $day))
             ->get()
             ->groupBy('variation_id')
             ->map(fn ($group) => $group->firstWhere('kind', '!=', InventorySnapshot::KIND_MANUAL) ?? $group->first())

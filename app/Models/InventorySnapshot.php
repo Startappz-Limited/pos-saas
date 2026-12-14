@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Casts\Quantity;
 use App\Models\Concerns\BelongsToShop;
+use App\Support\DayFilter;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -118,7 +119,7 @@ class InventorySnapshot extends Model
 
     public function scopeForDate($query, $date)
     {
-        return $query->whereDate('snapshot_date', $date);
+        return DayFilter::on($query, 'snapshot_date', $date);
     }
 
     public function scopeLatest($query)

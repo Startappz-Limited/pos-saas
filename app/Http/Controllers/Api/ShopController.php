@@ -6,6 +6,7 @@ use App\Actions\Shop\DeleteShopAction;
 use App\Http\Controllers\Controller;
 use App\Models\Shop;
 use App\Rules\UniqueForTenant;
+use App\Support\PageSize;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -19,7 +20,7 @@ class ShopController extends Controller
             $query->where('status', $request->status);
         }
 
-        $shops = $query->orderBy('name')->paginate($request->input('per_page', 20));
+        $shops = $query->orderBy('name')->paginate(PageSize::from($request, 20));
 
         return response()->json([
             'success' => true,

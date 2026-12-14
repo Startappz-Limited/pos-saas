@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Rules\GrantableRole;
 use App\Rules\StrongPassword;
 use App\Services\UserService;
+use App\Support\PageSize;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -23,7 +24,7 @@ class UserController extends Controller
         $this->authorize('viewAny', User::class);
 
         $filters = $request->only(['status', 'role', 'search']);
-        $users = $this->userService->getPaginated($filters, $request->input('per_page', 15));
+        $users = $this->userService->getPaginated($filters, PageSize::from($request, 15));
 
         return response()->json([
             'success' => true,

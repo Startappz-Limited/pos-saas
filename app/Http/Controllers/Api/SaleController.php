@@ -13,6 +13,8 @@ use App\Http\Requests\StoreSaleRequest;
 use App\Jobs\SyncOrderStatusJob;
 use App\Models\Sale;
 use App\Models\Shop;
+use App\Support\DayFilter;
+use App\Support\PageSize;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -49,7 +51,7 @@ class SaleController extends Controller
         }
 
         if ($request->filled('date')) {
-            $query->whereDate('created_at', $request->date);
+            DayFilter::within($query, 'created_at', $request->date);
         }
 
         if ($request->filled('search')) {
@@ -63,7 +65,7 @@ class SaleController extends Controller
             });
         }
 
-        $sales = $query->paginate($request->input('per_page', 20));
+        $sales = $query->paginate(PageSize::from($request, 20));
 
         return response()->json([
             'success' => true,
