@@ -6,6 +6,7 @@ use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\Sale;
 use App\Models\Shop;
+use App\Support\DayFilter;
 use App\Support\Tenancy\TenantContext;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -27,15 +28,13 @@ class ReportService
 
         $expensesQuery = Expense::query()
             ->with(['shop:id,name', 'category:id,name'])
-            ->whereDate('expense_date', '>=', $startDate->toDateString())
-            ->whereDate('expense_date', '<=', $endDate->toDateString());
+            ->tap(fn ($query) => DayFilter::onDays($query, 'expense_date', $startDate, $endDate));
 
         $this->applyExpenseFilters($expensesQuery, $filters);
 
         $expenseBaseQuery = DB::table('expenses')
             ->whereNull('deleted_at')
-            ->whereDate('expense_date', '>=', $startDate->toDateString())
-            ->whereDate('expense_date', '<=', $endDate->toDateString());
+            ->tap(fn ($query) => DayFilter::onDays($query, 'expense_date', $startDate, $endDate));
 
         $this->applyExpenseFiltersToBaseQuery($expenseBaseQuery, $filters);
 
@@ -203,8 +202,7 @@ class ReportService
 
     protected function applySaleFilters(Builder $query, array $filters, Carbon $startDate, Carbon $endDate): void
     {
-        $query->whereDate('created_at', '>=', $startDate->toDateString())
-            ->whereDate('created_at', '<=', $endDate->toDateString());
+        DayFilter::withinDays($query, 'created_at', $startDate, $endDate);
 
         // Scope by the shop that OWNS the products sold (item level), so a sale
         // is included for a shop when it contains that shop's products — not by
@@ -354,8 +352,7 @@ class ReportService
      */
     protected function applySaleItemFilters(QueryBuilder $query, array $filters, Carbon $startDate, Carbon $endDate): void
     {
-        $query->whereDate('sales.created_at', '>=', $startDate->toDateString())
-            ->whereDate('sales.created_at', '<=', $endDate->toDateString());
+        DayFilter::withinDays($query, 'sales.created_at', $startDate, $endDate);
 
         app(TenantContext::class)->restrictToShops($query, 'sale_items.shop_id');
         $query->whereIn('sale_items.shop_id', $filters['allowed_shop_ids'] ?? []);
@@ -405,8 +402,7 @@ class ReportService
     protected function getDailyTrend(array $filters, Carbon $startDate, Carbon $endDate): array
     {
         $salesTrendQuery = DB::table('sales')->whereNull('sales.deleted_at')
-            ->whereDate('created_at', '>=', $startDate->toDateString())
-            ->whereDate('created_at', '<=', $endDate->toDateString());
+            ->tap(fn ($query) => DayFilter::withinDays($query, 'created_at', $startDate, $endDate));
 
         app(TenantContext::class)->restrictToShops($salesTrendQuery, 'sales.shop_id');
         $allowedShopIds = $filters['allowed_shop_ids'] ?? [];
@@ -447,8 +443,7 @@ class ReportService
 
         $expenseTrendQuery = DB::table('expenses')
             ->whereNull('deleted_at')
-            ->whereDate('expense_date', '>=', $startDate->toDateString())
-            ->whereDate('expense_date', '<=', $endDate->toDateString());
+            ->tap(fn ($query) => DayFilter::onDays($query, 'expense_date', $startDate, $endDate));
 
         app(TenantContext::class)->restrictToShops($expenseTrendQuery, 'shop_id');
         $expenseTrendQuery->whereIn('shop_id', $filters['allowed_shop_ids'] ?? []);

@@ -1,6 +1,9 @@
 <?php
 
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\Sale;
+use App\Services\ReportService;
 use App\Support\DayFilter;
 use App\Support\PageSize;
 use App\Support\Tenancy\TenantContext;
@@ -74,6 +77,74 @@ it('matches no rows for a value that is not a date, as whereDate did', function 
     expect(DayFilter::within(DB::table('sales'), 'completed_at', $value)->toSql())->toContain('0 = 1')
         ->and(DayFilter::on(DB::table('expenses'), 'expense_date', $value)->toSql())->toContain('0 = 1');
 })->with(['garbage' => 'not-a-date', 'empty' => '', 'array' => [['2026-12-10']], 'null' => null]);
+
+it('filters a timestamp column to a span of days with a half-open range and no DATE()', function () {
+    $query = DayFilter::withinDays(DB::table('sales'), 'created_at', '2026-12-01 09:00:00', '2026-12-31 23:59:59');
+
+    expect(strtolower($query->toSql()))->not->toContain('date(')
+        ->and(sqlWithoutQuotes($query))->toContain('created_at >= ?')->toContain('created_at < ?')
+        ->and(collect($query->getBindings())->map(fn (CarbonImmutable $at): string => $at->format('Y-m-d H:i:s'))->all())
+        ->toBe(['2026-12-01 00:00:00', '2027-01-01 00:00:00']);
+});
+
+it('filters a DATE column to a span of days with a range of dates and no DATE()', function () {
+    $query = DayFilter::onDays(DB::table('expenses'), 'expense_date', '2026-12-01', '2026-12-31');
+
+    expect(strtolower($query->toSql()))->not->toContain('date(')
+        ->and(sqlWithoutQuotes($query))->toContain('expense_date >= ?')->toContain('expense_date < ?')
+        ->and($query->getBindings())->toBe(['2026-12-01', '2027-01-01']);
+});
+
+it('matches no rows for a span with an end that is not a date', function (mixed $value) {
+    expect(DayFilter::withinDays(DB::table('sales'), 'created_at', '2026-12-01', $value)->toSql())->toContain('0 = 1')
+        ->and(DayFilter::onDays(DB::table('expenses'), 'expense_date', $value, '2026-12-31')->toSql())->toContain('0 = 1');
+})->with(['garbage' => 'not-a-date', 'empty' => '', 'null' => null]);
+
+it('counts a DATE column\'s last day, which BETWEEN misses where the driver stores a time part', function () {
+    $fixture = TwoBusinesses::create();
+    $shop = $fixture->a->shops[0];
+
+    $count = app(TenantContext::class)->run($fixture->a->business, function () use ($shop): int {
+        $category = ExpenseCategory::factory()->create();
+        foreach (['2026-11-30', '2026-12-01', '2026-12-31', '2027-01-01'] as $day) {
+            Expense::factory()->create(['shop_id' => $shop->id, 'category_id' => $category->id, 'expense_date' => $day]);
+        }
+
+        return DayFilter::onDays(Expense::query()->where('shop_id', $shop->id), 'expense_date', now()->setDate(2026, 12, 1), now()->setDate(2026, 12, 31))
+            ->count();
+    });
+
+    expect($count)->toBe(2);
+});
+
+it('reports a span\'s sales and expenses from its first to its last day, and nothing either side', function () {
+    $fixture = TwoBusinesses::create();
+    $shop = $fixture->a->shops[0];
+
+    $summary = app(TenantContext::class)->run($fixture->a->business, function () use ($shop): array {
+        foreach (['2026-11-30 23:59:59', '2026-12-01 00:00:00', '2026-12-31 23:59:59', '2027-01-01 00:00:00'] as $at) {
+            Sale::factory()->create([
+                'shop_id' => $shop->id, 'status' => 'completed', 'payment_status' => 'paid',
+                'total_amount' => 100, 'total_cost' => 0, 'total_profit' => 100, 'tax_amount' => 0,
+                'completed_at' => $at, 'created_at' => $at,
+            ]);
+        }
+
+        $category = ExpenseCategory::factory()->create();
+        foreach (['2026-11-30', '2026-12-01', '2026-12-31', '2027-01-01'] as $day) {
+            Expense::factory()->create(['shop_id' => $shop->id, 'category_id' => $category->id, 'expense_date' => $day, 'amount' => 10]);
+        }
+
+        return app(ReportService::class)->getDashboardData([
+            'start_date' => '2026-12-01',
+            'end_date' => '2026-12-31',
+            'allowed_shop_ids' => [$shop->id],
+        ])['summary'];
+    });
+
+    expect($summary['total_transactions'])->toBe(2)
+        ->and($summary['total_expenses'])->toBe(2);
+});
 
 describe('through the flat API', function () {
     beforeEach(function () {

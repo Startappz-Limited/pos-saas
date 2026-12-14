@@ -6,6 +6,7 @@ use App\Exceptions\BusinessRuleException;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToBusiness;
 use App\Models\Concerns\BelongsToShop;
+use App\Support\DayFilter;
 use App\Support\Tenancy\ViewerShop;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -147,7 +148,7 @@ class CashRegister extends Model
 
     public function scopeForDate($query, $date)
     {
-        return $query->whereDate('register_date', $date);
+        return DayFilter::on($query, 'register_date', $date);
     }
 
     public function scopeForShop($query, $shopId)
@@ -224,7 +225,7 @@ class CashRegister extends Model
         return self::where('shop_id', $shopId)
             ->where('register_id', $registerId)
             ->where('status', 'open')
-            ->whereDate('register_date', today())
+            ->tap(fn ($query) => DayFilter::on($query, 'register_date', today()))
             ->first();
     }
 

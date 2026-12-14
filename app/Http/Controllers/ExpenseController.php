@@ -8,6 +8,7 @@ use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\Shop;
 use App\Models\Supplier;
+use App\Support\DayFilter;
 use App\Support\Tenancy\ViewerShop;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
@@ -375,7 +376,7 @@ class ExpenseController extends Controller
 
         $byMonth = Expense::query()
             ->when($shopId, fn ($q) => $q->where('shop_id', $shopId))
-            ->whereBetween('expense_date', [now()->startOfYear()->toDateString(), now()->endOfYear()->toDateString()])
+            ->tap(fn ($q) => DayFilter::onDays($q, 'expense_date', now()->startOfYear(), now()->endOfYear()))
             ->select(
                 DB::raw('MONTH(expense_date) as month'),
                 DB::raw('SUM(amount) as total')
@@ -427,7 +428,7 @@ class ExpenseController extends Controller
             'pending' => (clone $query)->where('status', ExpenseStatus::PENDING)->count(),
             'approved' => (clone $query)->where('status', ExpenseStatus::APPROVED)->count(),
             'paid' => (clone $query)->where('status', ExpenseStatus::PAID)->count(),
-            'this_month_total' => (clone $query)->whereBetween('expense_date', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])
+            'this_month_total' => DayFilter::onDays(clone $query, 'expense_date', now()->startOfMonth(), now()->endOfMonth())
                 ->sum('amount'),
         ];
     }

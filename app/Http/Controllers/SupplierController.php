@@ -129,7 +129,7 @@ class SupplierController extends Controller
         $this->authorize('viewAny', Supplier::class);
 
         $topSuppliers = $this->supplierService->getTopSuppliers(
-            limit: $request->get('limit', 10)
+            limit: PageSize::limit($request, 10)
         );
 
         return view('suppliers.top', compact('topSuppliers'));

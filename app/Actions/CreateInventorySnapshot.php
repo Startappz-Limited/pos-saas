@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\Shop;
 use App\Models\StockMovement;
+use App\Support\DayFilter;
 use App\Support\Pricing\UnitPrice;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -262,12 +263,12 @@ class CreateInventorySnapshot
      */
     private function save(array $data): InventorySnapshot
     {
-        // whereDate, not an exact match: the date column is compared by its day, whatever time a driver stores with it.
+        // A day range, not an exact match: the date column is compared by its day, whatever time a driver stores with it (see DayFilter::on).
         $existing = InventorySnapshot::query()
             ->where('shop_id', $data['shop_id'])
             ->where('variation_id', $data['variation_id'])
             ->where('kind', $data['kind'])
-            ->whereDate('snapshot_date', $data['snapshot_date'])
+            ->tap(fn ($query) => DayFilter::on($query, 'snapshot_date', $data['snapshot_date']))
             ->first();
 
         if ($existing !== null) {

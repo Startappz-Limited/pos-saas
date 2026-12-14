@@ -63,6 +63,51 @@ final class DayFilter
             ->where($column, '<', $date->addDay()->toDateString());
     }
 
+    /**
+     * For a TIMESTAMP/DATETIME column: every moment from the start of `$from` to the end of `$to`,
+     * as `column >= start of $from AND column < start of the day after $to`.
+     *
+     * @template TQuery of BuilderContract|EloquentBuilder|QueryBuilder
+     *
+     * @param  TQuery  $query
+     * @return TQuery
+     */
+    public static function withinDays(mixed $query, string $column, mixed $from, mixed $to): mixed
+    {
+        $start = self::parse($from)?->startOfDay();
+        $end = self::parse($to)?->startOfDay();
+
+        if ($start === null || $end === null) {
+            return $query->whereRaw('0 = 1');
+        }
+
+        return $query->where($column, '>=', $start)->where($column, '<', $end->addDay());
+    }
+
+    /**
+     * For a DATE column: every day from `$from` to `$to` inclusive, as
+     * `column >= 'from' AND column < 'the day after to'`. Half-open for the reason given on
+     * {@see self::on()}: `BETWEEN 'from' AND 'to'` misses the last day where the driver stores
+     * the date with a midnight time part (SQLite).
+     *
+     * @template TQuery of BuilderContract|EloquentBuilder|QueryBuilder
+     *
+     * @param  TQuery  $query
+     * @return TQuery
+     */
+    public static function onDays(mixed $query, string $column, mixed $from, mixed $to): mixed
+    {
+        $start = self::parse($from);
+        $end = self::parse($to);
+
+        if ($start === null || $end === null) {
+            return $query->whereRaw('0 = 1');
+        }
+
+        return $query->where($column, '>=', $start->toDateString())
+            ->where($column, '<', $end->addDay()->toDateString());
+    }
+
     private static function parse(mixed $day): ?CarbonImmutable
     {
         if ($day instanceof CarbonInterface) {
